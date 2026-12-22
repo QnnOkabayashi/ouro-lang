@@ -14,8 +14,8 @@ Ident "g" 16..17
 Call "(" 17..18
 Ident "S" 18..19
 Call "(" 19..20
-CallArgIdent "a" 20..21
 IntLit "1" 23..24
+CallArgIdent "a" 20..21
 CallEnd ")" 24..25
 CallEnd ")" 25..26
 IfThen "{" 27..28

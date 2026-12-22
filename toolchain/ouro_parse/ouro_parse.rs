@@ -366,9 +366,9 @@ impl<'a> Parser<'a> {
                     let mut lookahead = self.cursor;
                     let _ = lookahead.advance_1();
                     let second = lookahead.peek();
+                    let mut arg_name = None;
                     if peek == Some(TokenImpl::Ident) && second == Some(TokenImpl::Colon) {
-                        self.nodes
-                            .push(self.cursor.advance_1(), NodeKind::CallArgIdent);
+                        arg_name = Some(self.cursor.advance_1());
                         let _colon = self.cursor.advance_1();
                         in_kwargs = true;
                     } else if in_kwargs {
@@ -384,6 +384,9 @@ impl<'a> Parser<'a> {
                         });
                     }
                     self.parse_expr()?;
+                    if let Some(ident) = arg_name {
+                        self.nodes.push(ident, NodeKind::CallArgIdent);
+                    }
                     accept_comma = true;
                 }
             }

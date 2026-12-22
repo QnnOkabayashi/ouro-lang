@@ -10,8 +10,8 @@ Ident "get" 10..13
 Call "(" 13..14
 Ident "b" 14..15
 IntLit "3" 17..18
-CallArgIdent "p" 20..21
 Ident "trivial" 23..30
+CallArgIdent "p" 20..21
 CallEnd ")" 30..31
 ConstEnd ";" 31..32
 Const "const" 33..38
@@ -19,10 +19,10 @@ ConstIdent "B" 39..40
 ConstEq "=" 41..42
 Ident "Shape" 43..48
 Call "(" 48..49
-CallArgIdent "kind" 49..53
 Ident "true" 55..59
-CallArgIdent "data" 61..65
+CallArgIdent "kind" 49..53
 IntLit "5" 67..68
+CallArgIdent "data" 61..65
 CallEnd ")" 68..69
 ConstEnd ";" 69..70
 Const "const" 71..76
@@ -42,13 +42,13 @@ Ident "Shape" 107..112
 FnBodyBegin "{" 113..114
 Ident "Shape" 115..120
 Call "(" 120..121
-CallArgIdent "kind" 121..125
 Ident "k" 127..128
-CallArgIdent "data" 130..134
+CallArgIdent "kind" 121..125
 Ident "Box" 136..139
 Call "(" 139..140
 IntLit "5" 140..141
 CallEnd ")" 141..142
+CallArgIdent "data" 130..134
 CallEnd ")" 142..143
 FnBodyEnd "}" 144..145
 FileEnd
