@@ -70,7 +70,7 @@ impl<'a> Resolver<'a> {
                     kind: DefKind::Item(self.out.items.push(node)),
                 });
             }
-            NodeKind::FnParamIdent | NodeKind::LetIdent => {
+            NodeKind::FnParamIdent | NodeKind::LetIdent | NodeKind::StructFieldIdent => {
                 self.stack.push(StackEntry::Def {
                     def_node: node,
                     kind: DefKind::Local {

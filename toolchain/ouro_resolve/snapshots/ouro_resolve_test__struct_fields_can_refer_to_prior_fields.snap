@@ -1,0 +1,17 @@
+---
+source: toolchain/ouro_resolve/ouro_resolve_test.rs
+expression: "case! { struct Shape { kind: bool, data: ShapeData(kind), } }"
+---
+0 FileBegin
+1 Struct "struct"
+2 StructIdent "Shape"
+3 StructBodyBegin "{"
+4 Ident "bool" -> Unresolved { scope_start: Node(3), depth: 0 }
+5 StructFieldIdent "kind"
+6 Ident "ShapeData" -> Unresolved { scope_start: Node(5), depth: 1 }
+7 Call "("
+8 Ident "kind" -> Local { def_node: Node(5), de_bruijn: 0 }
+9 CallEnd ")"
+10 StructFieldIdent "data"
+11 StructBodyEnd "}"
+12 FileEnd

@@ -140,3 +140,13 @@ fn test_de_bruijn_across_params_blocks_and_shadowing() {
         }
     });
 }
+
+#[test]
+fn test_struct_fields_can_refer_to_prior_fields() {
+    insta::assert_snapshot!(case! {
+        struct Shape {
+            kind: bool,
+            data: ShapeData(kind),
+        }
+    });
+}

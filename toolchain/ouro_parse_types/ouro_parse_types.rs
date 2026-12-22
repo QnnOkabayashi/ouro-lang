@@ -17,7 +17,6 @@ pub enum NodeKind {
     StructIdent,
     StructBodyBegin,
     StructFieldIdent,
-    StructFieldEnd,
     StructBodyEnd,
     Fn,
     FnIdent,

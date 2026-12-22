@@ -80,14 +80,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn end_token(&self) -> Token {
-        if self.cursor.peek().is_some() {
-            self.cursor.token
-        } else {
-            *self.nodes.tokens.last().unwrap()
-        }
-    }
-
     fn parse_file(&mut self) -> Result<(), Error> {
         self.nodes.push(self.cursor.token, NodeKind::FileBegin);
         self.parse_struct_body()?;
@@ -395,13 +387,10 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_field_decl(&mut self) -> Result<(), Error> {
-        self.nodes.push(
-            self.cursor.eat(TokenImpl::Ident)?,
-            NodeKind::StructFieldIdent,
-        );
+        let field_ident = self.cursor.eat(TokenImpl::Ident)?;
         self.cursor.eat(TokenImpl::Colon)?;
         self.parse_expr()?;
-        self.nodes.push(self.end_token(), NodeKind::StructFieldEnd);
+        self.nodes.push(field_ident, NodeKind::StructFieldIdent);
         Ok(())
     }
 
