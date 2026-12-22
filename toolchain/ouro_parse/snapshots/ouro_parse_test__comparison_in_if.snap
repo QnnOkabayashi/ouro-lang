@@ -17,7 +17,7 @@ If "if" 27..29
 Ident "i" 30..31
 Ident "n" 34..35
 Lt "<" 32..33
-Block "{" 36..37
+IfThen "{" 36..37
 Ident "i" 38..39
 BlockEnd "}" 40..41
 Else "else" 42..46

@@ -13,7 +13,7 @@ Ident "i32" 14..17
 FnBodyBegin "{" 18..19
 If "if" 20..22
 Ident "k" 23..24
-Block "{" 25..26
+IfThen "{" 25..26
 IntLit "1" 27..28
 BlockEnd "}" 29..30
 Else "else" 31..35

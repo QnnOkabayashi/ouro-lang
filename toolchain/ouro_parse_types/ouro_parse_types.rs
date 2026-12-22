@@ -46,6 +46,7 @@ pub enum NodeKind {
     Block,
     BlockEnd,
     If,
+    IfThen,
     Else,
     IfEnd,
     Ident,

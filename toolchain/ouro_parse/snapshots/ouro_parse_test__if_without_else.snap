@@ -12,7 +12,7 @@ FnParamsEnd ")" 12..13
 FnBodyBegin "{" 14..15
 If "if" 16..18
 Ident "k" 19..20
-Block "{" 21..22
+IfThen "{" 21..22
 Ident "g" 23..24
 Call "(" 24..25
 CallEnd ")" 25..26

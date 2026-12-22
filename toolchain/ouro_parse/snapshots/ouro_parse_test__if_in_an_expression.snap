@@ -9,7 +9,7 @@ ConstEq "=" 8..9
 IntLit "1" 10..11
 If "if" 14..16
 Ident "k" 17..18
-Block "{" 19..20
+IfThen "{" 19..20
 IntLit "2" 21..22
 BlockEnd "}" 23..24
 Else "else" 25..29

@@ -18,7 +18,7 @@ CallArgIdent "a" 20..21
 IntLit "1" 23..24
 CallEnd ")" 24..25
 CallEnd ")" 25..26
-Block "{" 27..28
+IfThen "{" 27..28
 IntLit "1" 29..30
 BlockEnd "}" 31..32
 Else "else" 33..37

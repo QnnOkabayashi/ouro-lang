@@ -93,7 +93,8 @@ impl<'a> Resolver<'a> {
             NodeKind::FileBegin
             | NodeKind::StructBodyBegin
             | NodeKind::FnParams
-            | NodeKind::Block => {
+            | NodeKind::Block
+            | NodeKind::IfThen => {
                 self.stack.push(StackEntry::Open {
                     prev_scope_start: self.scope_start,
                 });

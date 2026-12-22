@@ -334,7 +334,11 @@ impl<'a> Parser<'a> {
         self.nodes
             .push(self.cursor.eat(TokenImpl::If)?, NodeKind::If);
         self.parse_expr()?;
-        self.parse_block()?;
+        self.nodes
+            .push(self.cursor.eat(TokenImpl::OpenBrace)?, NodeKind::IfThen);
+        self.parse_block_body()?;
+        self.nodes
+            .push(self.cursor.eat(TokenImpl::CloseBrace)?, NodeKind::BlockEnd);
         if self.cursor.peek() == Some(TokenImpl::Else) {
             self.nodes.push(self.cursor.advance_1(), NodeKind::Else);
             self.parse_block()?;
