@@ -184,7 +184,7 @@ impl<I> fmt::Debug for Delta<I> {
     }
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct MaxOr<I>(I);
 
 impl<I: Idx> MaxOr<I> {
