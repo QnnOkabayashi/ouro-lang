@@ -1,7 +1,8 @@
-use ouro_index_vec::{IndexVec, MaxOr};
+use ouro_index_vec::{Delta, IndexVec, MaxOr};
 use ouro_parse_types::{Node, NodeKind, NodeSource, Nodes};
 use ouro_tokenize_types::ByteSpans;
 use std::collections::HashMap;
+use std::range::Range;
 
 ouro_index_vec::define_index_type! {
     pub struct Ref = u32;
@@ -25,6 +26,12 @@ impl RefTarget {
             RefTarget::Unresolved { .. } => None,
         }
     }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct ItemData {
+    pub nodes: Range<Node>,
+    pub refs: Range<Ref>,
 }
 
 #[derive(Debug)]
@@ -59,11 +66,28 @@ struct Resolver<'a> {
 }
 
 impl<'a> Resolver<'a> {
-    fn push_item(&mut self, node: Node) {
+    fn open_item(&mut self, node: Node) {
+        let ref_start = self.out.refs.next_idx();
+        let item = self.out.items.push(ItemData {
+            nodes: (node..node).into(),
+            refs: (ref_start..ref_start).into(),
+        });
         self.stack.push(StackEntry::Def {
             def_node: node,
-            kind: DefKind::Item(self.out.items.push(node)),
+            kind: DefKind::Item(item),
         });
+    }
+
+    fn close_item(&mut self, node: Node) {
+        let Some(&StackEntry::Def {
+            kind: DefKind::Item(item),
+            ..
+        }) = self.stack.last()
+        else {
+            unreachable!("item end without matching item on stack");
+        };
+        self.out.items[item].nodes.end = node + Delta::ONE;
+        self.out.items[item].refs.end = self.out.refs.next_idx();
     }
 
     fn push_local(&mut self, node: Node) {
@@ -153,7 +177,7 @@ impl<'a> Resolver<'a> {
     fn step(&mut self, node: Node, node_kind: NodeKind, source: NodeSource<'a>) {
         match node_kind {
             NodeKind::StructIdent | NodeKind::FnIdent | NodeKind::ConstIdent => {
-                self.push_item(node);
+                self.open_item(node);
             }
             NodeKind::FnParamIdent | NodeKind::LetIdent | NodeKind::StructFieldIdent => {
                 self.push_local(node);
@@ -164,10 +188,12 @@ impl<'a> Resolver<'a> {
             | NodeKind::FnParams
             | NodeKind::Block
             | NodeKind::IfThen => self.open_scope(node),
-            NodeKind::FileEnd
-            | NodeKind::StructBodyEnd
-            | NodeKind::FnBodyEnd
-            | NodeKind::BlockEnd => self.close_scope(source),
+            NodeKind::FileEnd | NodeKind::BlockEnd => self.close_scope(source),
+            NodeKind::StructBodyEnd | NodeKind::FnBodyEnd => {
+                self.close_scope(source);
+                self.close_item(node);
+            }
+            NodeKind::ConstEnd => self.close_item(node),
             _ => {}
         }
     }
@@ -185,6 +211,6 @@ pub fn resolve(nodes: &Nodes, spans: &ByteSpans, source: &str) -> Resolve {
 #[derive(Debug, Default)]
 pub struct Resolve {
     pub refs: IndexVec<Ref, RefImpl>,
-    pub items: IndexVec<Item, Node>,
+    pub items: IndexVec<Item, ItemData>,
     pub duplicates: Vec<Item>,
 }

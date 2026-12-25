@@ -150,3 +150,49 @@ fn test_struct_fields_can_refer_to_prior_fields() {
         }
     });
 }
+
+#[test]
+fn test_item_node_and_ref_ranges() {
+    let input = "const A = id(T, 42);
+                 const T = id(type, i32);
+                 fn id(T: type, x: T) T { x }";
+    let tokenized = tokenize(input);
+    let parsed = parse(&tokenized.tokens);
+    parsed.ok.as_ref().unwrap();
+    let res = resolve(&parsed.nodes, &tokenized.spans, input);
+
+    assert_eq!(res.items.len(), 3);
+    for item in res.items.indices() {
+        let data = res.items[item];
+        let ident_count = parsed.nodes.nodes[data.nodes.start..data.nodes.end]
+            .iter()
+            .filter(|&&k| k == NodeKind::Ident)
+            .count();
+        assert_eq!((data.refs.end - data.refs.start).to_usize(), ident_count);
+    }
+
+    assert_eq!(
+        parsed.nodes.nodes[res.items[Item::from_raw(0)].nodes.start],
+        NodeKind::ConstIdent
+    );
+    assert_eq!(
+        parsed.nodes.nodes[res.items[Item::from_raw(1)].nodes.start],
+        NodeKind::ConstIdent
+    );
+    assert_eq!(
+        parsed.nodes.nodes[res.items[Item::from_raw(2)].nodes.start],
+        NodeKind::FnIdent
+    );
+    assert_eq!(
+        res.items[Item::from_raw(0)].refs,
+        (Ref::from_raw(0)..Ref::from_raw(2)).into()
+    );
+    assert_eq!(
+        res.items[Item::from_raw(1)].refs,
+        (Ref::from_raw(2)..Ref::from_raw(5)).into()
+    );
+    assert_eq!(
+        res.items[Item::from_raw(2)].refs,
+        (Ref::from_raw(5)..Ref::from_raw(9)).into()
+    );
+}
