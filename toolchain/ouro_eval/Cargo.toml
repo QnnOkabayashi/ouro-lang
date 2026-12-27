@@ -9,3 +9,6 @@ path = "ouro_eval.rs"
 [[test]]
 name = "ouro_eval_test"
 path = "ouro_eval_test.rs"
+
+[dependencies]
+ouro_index_vec.workspace = true

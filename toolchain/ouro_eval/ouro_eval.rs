@@ -1,4 +1,7 @@
 use std::num::NonZero;
+use std::range::Range;
+
+use ouro_index_vec::IndexVec;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
@@ -41,4 +44,61 @@ impl Layout {
             align: self.align,
         }
     }
+}
+
+#[derive(Debug, Default)]
+pub struct Shapes {
+    pub shapes: IndexVec<ShapeId, Shape>,
+    pub members: IndexVec<ShapeMemberId, ShapeMember>,
+}
+
+impl Shapes {
+    pub fn push_primitive(&mut self, layout: Layout) -> ShapeId {
+        self.shapes.push(Shape {
+            layout,
+            kind: ShapeKind::Primitive,
+        })
+    }
+
+    pub fn push_product(&mut self, fields: &[ShapeId]) -> ShapeId {
+        let mut layout = Layout::ZERO;
+        let members = self.members.extend(fields.iter().map(|&field| {
+            let (next_layout, byte_off) = layout.append(self.shapes[field].layout);
+            layout = next_layout;
+            ShapeMember {
+                byte_off,
+                shape: field,
+            }
+        }));
+        self.shapes.push(Shape {
+            layout: layout.pad(),
+            kind: ShapeKind::Product(members),
+        })
+    }
+}
+
+ouro_index_vec::define_index_type! {
+    pub struct ShapeId = u32;
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Shape {
+    pub layout: Layout,
+    pub kind: ShapeKind,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ShapeKind {
+    Primitive,
+    Product(Range<ShapeMemberId>),
+}
+
+ouro_index_vec::define_index_type! {
+    pub struct ShapeMemberId = u32;
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct ShapeMember {
+    pub byte_off: u32,
+    pub shape: ShapeId,
 }
