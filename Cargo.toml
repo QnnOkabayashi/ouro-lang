@@ -13,6 +13,7 @@ insta = "1.46.1"
 
 # Internal crates. Depend on one with `foo.workspace = true`.
 index_vec = { path = "crates/index_vec" }
+layout = { path = "crates/layout" }
 parse = { path = "crates/parse" }
 parse_types = { path = "crates/parse_types" }
 resolve = { path = "crates/resolve" }
