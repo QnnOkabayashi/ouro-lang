@@ -1,0 +1,11 @@
+[package]
+name = "ouro_eval"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "ouro_eval.rs"
+
+[[test]]
+name = "ouro_eval_test"
+path = "ouro_eval_test.rs"
