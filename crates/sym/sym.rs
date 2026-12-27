@@ -15,6 +15,12 @@ impl Syms {
         self.syms.push(Sym::Var)
     }
 
+    pub fn write_var(&mut self, shapes: &Shapes, values: &mut Values, place_id: PlaceId) {
+        for atom in values.place_atoms_mut(shapes, place_id) {
+            *atom = Atom::Sym(self.push_var());
+        }
+    }
+
     pub fn freeze(&mut self, shapes: &Shapes, values: &Values, place_id: PlaceId) -> Frozen {
         let value = values.places[place_id].value;
         debug_assert!(

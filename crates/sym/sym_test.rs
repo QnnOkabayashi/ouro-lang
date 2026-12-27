@@ -31,14 +31,12 @@ fn freeze_eq_and_clear() {
 
     let mut values = Values::default();
     let mut syms = Syms::default();
-    let v1 = syms.push_var();
-    let v2 = syms.push_var();
 
     let p1 = values.alloc_frame(&shapes, pair);
     let p1_a = values.project(&shapes, p1, Delta::from_raw(0));
     let p1_b = values.project(&shapes, p1, Delta::from_raw(1));
     values.write_atom(&shapes, p1_a, Atom::Bool(true));
-    values.write_atom(&shapes, p1_b, Atom::Sym(v1));
+    syms.write_var(&shapes, &mut values, p1_b);
 
     let p2 = values.alloc_frame(&shapes, pair);
     values.copy_place(&shapes, p2, p1);
@@ -52,7 +50,7 @@ fn freeze_eq_and_clear() {
     let p3_a = values.project(&shapes, p3, Delta::from_raw(0));
     let p3_b = values.project(&shapes, p3, Delta::from_raw(1));
     values.write_atom(&shapes, p3_a, Atom::Bool(true));
-    values.write_atom(&shapes, p3_b, Atom::Sym(v2));
+    syms.write_var(&shapes, &mut values, p3_b);
     let s3 = syms.freeze(&shapes, &values, p3);
     assert!(!syms.eq(&shapes, s1, s3));
 
