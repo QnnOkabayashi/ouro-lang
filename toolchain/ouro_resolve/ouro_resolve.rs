@@ -59,99 +59,115 @@ struct Resolver<'a> {
 }
 
 impl<'a> Resolver<'a> {
+    fn push_item(&mut self, node: Node) {
+        self.stack.push(StackEntry::Def {
+            def_node: node,
+            kind: DefKind::Item(self.out.items.push(node)),
+        });
+    }
+
+    fn push_local(&mut self, node: Node) {
+        self.stack.push(StackEntry::Def {
+            def_node: node,
+            kind: DefKind::Local {
+                prev_scope_start: self.scope_start,
+            },
+        });
+        self.scope_start = node;
+        self.local_depth += 1;
+    }
+
+    fn push_ref(&mut self, node: Node, source: NodeSource<'a>) {
+        let entry = self.dedup.entry(source.text(node)).or_default();
+        entry.head = MaxOr::new(self.out.refs.push(RefImpl {
+            target: RefTarget::Unresolved {
+                scope_start: self.scope_start,
+                depth: self.local_depth,
+            },
+            next: entry.head,
+        }));
+    }
+
+    fn open_scope(&mut self, node: Node) {
+        self.stack.push(StackEntry::Open {
+            prev_scope_start: self.scope_start,
+        });
+        self.scope_start = node;
+    }
+
+    fn close_scope(&mut self, source: NodeSource<'a>) {
+        loop {
+            let (def_node, def_kind) = match self.stack.pop().expect(
+                "shouldn't run out of elements because we stop as soon as we hit matching open",
+            ) {
+                StackEntry::Open { prev_scope_start } => {
+                    self.scope_start = prev_scope_start;
+                    break;
+                }
+                StackEntry::Def { def_node, kind } => (def_node, kind),
+            };
+
+            let entry = self.dedup.entry(source.text(def_node)).or_default();
+
+            if let DefKind::Item(item) = def_kind {
+                if entry.last_scope.into_non_max() == Some(self.scope_start) {
+                    self.out.duplicates.push(item);
+                    continue;
+                }
+                entry.last_scope = MaxOr::new(self.scope_start);
+            }
+
+            let first_ref = entry.head;
+            let mut last_ref = MaxOr::max();
+            while let Some(head_ref) = entry.head.into_non_max() {
+                let RefTarget::Unresolved {
+                    scope_start: ref_scope_start,
+                    depth: ref_depth,
+                } = self.out.refs[head_ref].target
+                else {
+                    unreachable!("pending list only contains unresolved refs");
+                };
+                if ref_scope_start < self.scope_start {
+                    break;
+                }
+                self.out.refs[head_ref].target = match def_kind {
+                    DefKind::Item(item) => RefTarget::Item { def_node, item },
+                    DefKind::Local { .. } => RefTarget::Local {
+                        def_node,
+                        de_bruijn: ref_depth - self.local_depth,
+                    },
+                };
+                entry.head = self.out.refs[head_ref].next;
+                last_ref = MaxOr::new(head_ref);
+            }
+            if let Some(last_ref) = last_ref.into_non_max() {
+                self.out.refs[last_ref].next = first_ref;
+            }
+            if let DefKind::Local { prev_scope_start } = def_kind {
+                self.scope_start = prev_scope_start;
+                self.local_depth -= 1;
+            }
+        }
+    }
+
     fn step(&mut self, node: Node, node_kind: NodeKind, source: NodeSource<'a>) {
         match node_kind {
             NodeKind::StructIdent | NodeKind::FnIdent | NodeKind::ConstIdent => {
-                self.stack.push(StackEntry::Def {
-                    def_node: node,
-                    kind: DefKind::Item(self.out.items.push(node)),
-                });
+                self.push_item(node);
             }
             NodeKind::FnParamIdent | NodeKind::LetIdent | NodeKind::StructFieldIdent => {
-                self.stack.push(StackEntry::Def {
-                    def_node: node,
-                    kind: DefKind::Local {
-                        prev_scope_start: self.scope_start,
-                    },
-                });
-                self.scope_start = node;
-                self.local_depth += 1;
+                self.push_local(node);
             }
-            NodeKind::Ident => {
-                let entry = self.dedup.entry(source.text(node)).or_default();
-                entry.head = MaxOr::new(self.out.refs.push(RefImpl {
-                    target: RefTarget::Unresolved {
-                        scope_start: self.scope_start,
-                        depth: self.local_depth,
-                    },
-                    next: entry.head,
-                }));
-            }
+            NodeKind::Ident => self.push_ref(node, source),
             NodeKind::FileBegin
             | NodeKind::StructBodyBegin
             | NodeKind::FnParams
             | NodeKind::Block
-            | NodeKind::IfThen => {
-                self.stack.push(StackEntry::Open {
-                    prev_scope_start: self.scope_start,
-                });
-                self.scope_start = node;
-            }
+            | NodeKind::IfThen => self.open_scope(node),
             NodeKind::FileEnd
             | NodeKind::StructBodyEnd
             | NodeKind::FnBodyEnd
-            | NodeKind::BlockEnd => loop {
-                let (def_node, def_kind) = match self.stack.pop().expect(
-                    "shouldn't run out of elements because we stop as soon as we hit matching open",
-                ) {
-                    StackEntry::Open { prev_scope_start } => {
-                        self.scope_start = prev_scope_start;
-                        break;
-                    }
-                    StackEntry::Def { def_node, kind } => (def_node, kind),
-                };
-
-                let entry = self.dedup.entry(source.text(def_node)).or_default();
-
-                if let DefKind::Item(item) = def_kind {
-                    if entry.last_scope.into_non_max() == Some(self.scope_start) {
-                        self.out.duplicates.push(item);
-                        continue;
-                    }
-                    entry.last_scope = MaxOr::new(self.scope_start);
-                }
-
-                let first_ref = entry.head;
-                let mut last_ref = MaxOr::max();
-                while let Some(head_ref) = entry.head.into_non_max() {
-                    let RefTarget::Unresolved {
-                        scope_start: ref_scope_start,
-                        depth: ref_depth,
-                    } = self.out.refs[head_ref].target
-                    else {
-                        unreachable!("pending list only contains unresolved refs");
-                    };
-                    if ref_scope_start < self.scope_start {
-                        break;
-                    }
-                    self.out.refs[head_ref].target = match def_kind {
-                        DefKind::Item(item) => RefTarget::Item { def_node, item },
-                        DefKind::Local { .. } => RefTarget::Local {
-                            def_node,
-                            de_bruijn: ref_depth - self.local_depth,
-                        },
-                    };
-                    entry.head = self.out.refs[head_ref].next;
-                    last_ref = MaxOr::new(head_ref);
-                }
-                if let Some(last_ref) = last_ref.into_non_max() {
-                    self.out.refs[last_ref].next = first_ref;
-                }
-                if let DefKind::Local { prev_scope_start } = def_kind {
-                    self.scope_start = prev_scope_start;
-                    self.local_depth -= 1;
-                }
-            },
+            | NodeKind::BlockEnd => self.close_scope(source),
             _ => {}
         }
     }
