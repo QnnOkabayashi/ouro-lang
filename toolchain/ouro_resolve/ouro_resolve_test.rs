@@ -10,7 +10,7 @@ fn pprint_name_resolve(input: &str) -> String {
     let parse = parse(&tokenize.tokens);
     parse.ok.as_ref().unwrap();
     let resolve = resolve(&parse.nodes, &tokenize.spans, input);
-    let mut iter = resolve.refs.into_iter();
+    let mut iter = resolve.refs.iter();
 
     let mut out = String::new();
     let node_source = parse.nodes.source(&tokenize.spans, input);
@@ -164,7 +164,7 @@ fn test_item_node_and_ref_ranges() {
     assert_eq!(res.items.len(), 3);
     for item in res.items.indices() {
         let data = res.items[item];
-        let ident_count = parsed.nodes.nodes[data.nodes.start..data.nodes.end]
+        let ident_count = parsed.nodes.nodes[data.nodes]
             .iter()
             .filter(|&&k| k == NodeKind::Ident)
             .count();

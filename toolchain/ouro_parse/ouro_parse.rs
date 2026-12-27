@@ -1,4 +1,4 @@
-use ouro_index_vec::{Delta, IndexSlice, IndexVec};
+use ouro_index_vec::{Delta, IndexVec};
 use ouro_parse_types::{NodeKind, Nodes};
 use ouro_tokenize_types::{Token, TokenImpl};
 
@@ -16,12 +16,12 @@ pub enum Expected {
 
 #[derive(Copy, Clone)]
 struct Cursor<'a> {
-    tokens: &'a IndexSlice<Token, [TokenImpl]>,
+    tokens: &'a IndexVec<Token, TokenImpl>,
     token: Token,
 }
 
 impl<'a> Cursor<'a> {
-    fn new(tokens: &'a IndexSlice<Token, [TokenImpl]>) -> Self {
+    fn new(tokens: &'a IndexVec<Token, TokenImpl>) -> Self {
         Cursor {
             tokens,
             token: Token::from_raw(0),
@@ -70,7 +70,7 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(tokens: &'a IndexSlice<Token, [TokenImpl]>) -> Self {
+    fn new(tokens: &'a IndexVec<Token, TokenImpl>) -> Self {
         Parser {
             cursor: Cursor::new(tokens),
             nodes: Nodes {
@@ -412,7 +412,7 @@ impl<'a> Parser<'a> {
     }
 }
 
-pub fn parse(tokens: &IndexSlice<Token, [TokenImpl]>) -> Parse {
+pub fn parse(tokens: &IndexVec<Token, TokenImpl>) -> Parse {
     let mut parser = Parser::new(tokens);
     let ok = parser.parse_file();
     Parse {

@@ -1,6 +1,6 @@
 //! Nodes produced by the parser.
 
-use ouro_index_vec::{IndexSlice, IndexVec};
+use ouro_index_vec::IndexVec;
 use ouro_tokenize_types::{ByteSpans, Token};
 
 ouro_index_vec::define_index_type! {
@@ -89,7 +89,7 @@ impl Nodes {
 
 #[derive(Copy, Clone)]
 pub struct NodeSource<'a> {
-    pub tokens: &'a IndexSlice<Node, [Token]>,
+    pub tokens: &'a IndexVec<Node, Token>,
     pub spans: &'a ByteSpans,
     pub source: &'a str,
 }

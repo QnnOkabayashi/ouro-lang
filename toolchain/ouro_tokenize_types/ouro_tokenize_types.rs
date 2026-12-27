@@ -1,4 +1,4 @@
-use ouro_index_vec::{Idx, IndexVec, index_vec};
+use ouro_index_vec::{Delta, IndexVec};
 use ouro_span::{Byte, Span, Unit};
 use std::fmt::Debug;
 
@@ -37,7 +37,7 @@ pub type ByteSpans = Spans<Byte>;
 impl<U: Unit> Default for Spans<U> {
     fn default() -> Self {
         Spans {
-            starts: index_vec![U::from_usize(0)],
+            starts: IndexVec::from_vec(vec![U::from_usize(0)]),
         }
     }
 }
@@ -52,10 +52,9 @@ impl<U: Unit> Extend<U> for Spans<U> {
 impl<U: Unit> Spans<U> {
     pub fn to_span(&self, token: Token) -> Span<U> {
         // Each token ends where the next one starts.
-        let i = token.index();
         Span {
-            start: self.starts.raw[i],
-            end: self.starts.raw[i + 1],
+            start: self.starts[token],
+            end: self.starts[token + Delta::ONE],
         }
     }
 }

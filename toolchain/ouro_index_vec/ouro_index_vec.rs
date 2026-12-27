@@ -1,10 +1,151 @@
-pub use index_vec::*;
-
 use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
-use std::ops::{Add, AddAssign, Sub, SubAssign};
+use std::ops::{Add, AddAssign, Index, IndexMut, Range, RangeFull, Sub, SubAssign};
+
+pub trait Idx: Copy + Eq {
+    fn from_usize(idx: usize) -> Self;
+    fn index(self) -> usize;
+}
+
+pub struct IndexVec<I, T> {
+    raw: Vec<T>,
+    _marker: PhantomData<fn(&I)>,
+}
+
+impl<I: Idx, T> IndexVec<I, T> {
+    pub fn new() -> Self {
+        Self::from_vec(Vec::new())
+    }
+
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self::from_vec(Vec::with_capacity(capacity))
+    }
+
+    pub fn from_vec(raw: Vec<T>) -> Self {
+        Self {
+            raw,
+            _marker: PhantomData,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.raw.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.raw.is_empty()
+    }
+
+    pub fn next_idx(&self) -> I {
+        I::from_usize(self.raw.len())
+    }
+
+    pub fn get(&self, idx: I) -> Option<&T> {
+        self.raw.get(idx.index())
+    }
+
+    pub fn last(&self) -> Option<&T> {
+        self.raw.last()
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, T> {
+        self.raw.iter()
+    }
+
+    pub fn iter_enumerated(&self) -> impl Iterator<Item = (I, &T)> {
+        self.raw
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (I::from_usize(i), v))
+    }
+
+    pub fn indices(&self) -> impl Iterator<Item = I> {
+        (0..self.raw.len()).map(I::from_usize)
+    }
+
+    pub fn push(&mut self, value: T) -> I {
+        let idx = I::from_usize(self.raw.len());
+        self.raw.push(value);
+        idx
+    }
+
+    pub fn truncate(&mut self, len: I) {
+        self.raw.truncate(len.index());
+    }
+
+    pub fn clear(&mut self) {
+        self.raw.clear();
+    }
+
+    pub fn extend(&mut self, iter: impl IntoIterator<Item = T>) -> std::range::Range<I> {
+        let start = self.next_idx();
+        self.raw.extend(iter);
+        (start..self.next_idx()).into()
+    }
+
+    pub fn extend_from_slice(&mut self, other: &[T]) -> std::range::Range<I>
+    where
+        T: Clone,
+    {
+        let start = self.next_idx();
+        self.raw.extend_from_slice(other);
+        (start..self.next_idx()).into()
+    }
+}
+
+impl<I: Idx, T> Index<I> for IndexVec<I, T> {
+    type Output = T;
+    fn index(&self, idx: I) -> &T {
+        &self.raw[idx.index()]
+    }
+}
+
+impl<I: Idx, T> IndexMut<I> for IndexVec<I, T> {
+    fn index_mut(&mut self, idx: I) -> &mut T {
+        &mut self.raw[idx.index()]
+    }
+}
+
+impl<I: Idx, T> Index<std::range::Range<I>> for IndexVec<I, T> {
+    type Output = [T];
+    fn index(&self, range: std::range::Range<I>) -> &[T] {
+        &self.raw[range.start.index()..range.end.index()]
+    }
+}
+
+impl<I: Idx, T> Index<Range<I>> for IndexVec<I, T> {
+    type Output = [T];
+    fn index(&self, range: Range<I>) -> &[T] {
+        &self.raw[range.start.index()..range.end.index()]
+    }
+}
+
+impl<I: Idx, T> Index<RangeFull> for IndexVec<I, T> {
+    type Output = [T];
+    fn index(&self, _: RangeFull) -> &[T] {
+        &self.raw[..]
+    }
+}
+
+impl<I: Idx, T> Default for IndexVec<I, T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<I, T: fmt::Debug> fmt::Debug for IndexVec<I, T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.raw.fmt(f)
+    }
+}
+
+impl<I, T> Extend<T> for IndexVec<I, T> {
+    fn extend<Iter: IntoIterator<Item = T>>(&mut self, iter: Iter) {
+        self.raw.extend(iter);
+    }
+}
 
 /// Defines a `u32` newtype that can index an [`IndexVec`].
 /// `Debug` prints it like `Node(3)`.
@@ -39,11 +180,11 @@ macro_rules! define_index_type {
 
         // For when the other side is a `u32`. (For `usize`, use `Idx`.)
         impl $name {
-            pub fn from_raw(raw: u32) -> Self {
+            pub const fn from_raw(raw: u32) -> Self {
                 $name(raw)
             }
 
-            pub fn raw(self) -> u32 {
+            pub const fn raw(self) -> u32 {
                 self.0
             }
         }

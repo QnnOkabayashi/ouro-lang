@@ -5,6 +5,3 @@ edition.workspace = true
 
 [lib]
 path = "ouro_index_vec.rs"
-
-[dependencies]
-index_vec = "0.1.4"
