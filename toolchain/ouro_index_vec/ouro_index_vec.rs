@@ -148,14 +148,14 @@ impl<I, T> Extend<T> for IndexVec<I, T> {
 }
 
 /// Defines a `u32` newtype that can index an [`IndexVec`].
-/// `Debug` prints it like `Node(3)`.
+/// `Debug` prints it like `NodeId(3)`.
 ///
 /// Ids are points, so they only do point arithmetic, with a [`Delta`]:
 /// `id + delta`, `id - delta`, and `id - id` (which gives a `Delta`).
 ///
 /// ```ignore
 /// define_index_type! {
-///     pub struct Node = u32;
+///     pub struct NodeId = u32;
 /// }
 /// ```
 #[macro_export]

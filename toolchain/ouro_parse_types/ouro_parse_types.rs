@@ -1,15 +1,15 @@
 //! Nodes produced by the parser.
 
 use ouro_index_vec::IndexVec;
-use ouro_tokenize_types::{ByteSpans, Token};
+use ouro_tokenize_types::{ByteSpans, TokenId};
 
 ouro_index_vec::define_index_type! {
     #[derive(Default)]
-    pub struct Node = u32;
+    pub struct NodeId = u32;
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum NodeKind {
+pub enum Node {
     FileBegin,
     FileEnd,
     Pub,
@@ -60,20 +60,20 @@ pub enum NodeKind {
     BuiltinIdent,
 }
 
-impl NodeKind {
+impl Node {
     pub fn has_token(self) -> bool {
-        !matches!(self, NodeKind::FileBegin | NodeKind::FileEnd)
+        !matches!(self, Node::FileBegin | Node::FileEnd)
     }
 }
 
 #[derive(Debug)]
 pub struct Nodes {
-    pub nodes: IndexVec<Node, NodeKind>,
-    pub tokens: IndexVec<Node, Token>,
+    pub nodes: IndexVec<NodeId, Node>,
+    pub tokens: IndexVec<NodeId, TokenId>,
 }
 
 impl Nodes {
-    pub fn push(&mut self, token: Token, node_kind: NodeKind) {
+    pub fn push(&mut self, token: TokenId, node_kind: Node) {
         self.nodes.push(node_kind);
         self.tokens.push(token);
     }
@@ -89,13 +89,13 @@ impl Nodes {
 
 #[derive(Copy, Clone)]
 pub struct NodeSource<'a> {
-    pub tokens: &'a IndexVec<Node, Token>,
+    pub tokens: &'a IndexVec<NodeId, TokenId>,
     pub spans: &'a ByteSpans,
     pub source: &'a str,
 }
 
 impl<'a> NodeSource<'a> {
-    pub fn text(&self, node: Node) -> &'a str {
+    pub fn text(&self, node: NodeId) -> &'a str {
         self.spans.to_span(self.tokens[node]).lookup(self.source)
     }
 }

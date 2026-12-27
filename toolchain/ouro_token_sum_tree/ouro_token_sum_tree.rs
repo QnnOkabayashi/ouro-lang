@@ -3,7 +3,7 @@ use std::ops::{Add, AddAssign};
 use arrayvec::ArrayVec;
 use ouro_index_vec::Delta;
 use ouro_span::{Unit, Utf16Char};
-use ouro_tokenize_types::{Token, TokenImpl, Tokenize};
+use ouro_tokenize_types::{Token, TokenId, Tokenize};
 use zed_sum_tree::{Bias, Dimension, Dimensions, Item, SumTree, Summary};
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -37,9 +37,9 @@ impl<U: Unit> AddAssign for RowColDelta<U> {
     }
 }
 
-impl<'a> Dimension<'a, TokenSummary> for Token {
+impl<'a> Dimension<'a, TokenSummary> for TokenId {
     fn zero(_cx: ()) -> Self {
-        Token::default()
+        TokenId::default()
     }
 
     fn add_summary(&mut self, summary: &'a TokenSummary, _cx: ()) {
@@ -58,7 +58,7 @@ impl<'a> Dimension<'a, TokenSummary> for RowColDelta<Utf16Char> {
 
 #[derive(Clone, Debug, Default)]
 struct TokenSummary {
-    token_count: Delta<Token>,
+    token_count: Delta<TokenId>,
     lines: RowColDelta<Utf16Char>,
 }
 
@@ -129,7 +129,7 @@ impl TokenSourceMap {
     pub fn new(tokenize: &Tokenize, source: &str) -> Self {
         let iter = ArrayVecChunks::<_, CAP>::new(tokenize.tokens.iter_enumerated().map(
             |(token, &token_impl)| {
-                if token_impl == TokenImpl::Newline {
+                if token_impl == Token::Newline {
                     RowColDelta {
                         row: 1,
                         column: Delta::ZERO,
@@ -147,11 +147,11 @@ impl TokenSourceMap {
         }
     }
 
-    /// Token -> (line, column)
-    pub fn token_to_position(&self, token: Token) -> RowColDelta<Utf16Char> {
+    /// TokenId -> (line, column)
+    pub fn token_to_position(&self, token: TokenId) -> RowColDelta<Utf16Char> {
         let mut cursor = self
             .sum_tree
-            .cursor::<Dimensions<Token, RowColDelta<Utf16Char>>>(());
+            .cursor::<Dimensions<TokenId, RowColDelta<Utf16Char>>>(());
         cursor.seek(&token, Bias::Left);
 
         let &Dimensions(start_token, mut delta, ()) = cursor.start();
@@ -168,11 +168,11 @@ impl TokenSourceMap {
         delta
     }
 
-    /// (line, column) -> Token at that position
-    pub fn position_to_token(&self, position: RowColDelta<Utf16Char>) -> Option<Token> {
+    /// (line, column) -> TokenId at that position
+    pub fn position_to_token(&self, position: RowColDelta<Utf16Char>) -> Option<TokenId> {
         let mut cursor = self
             .sum_tree
-            .cursor::<Dimensions<RowColDelta<Utf16Char>, Token>>(());
+            .cursor::<Dimensions<RowColDelta<Utf16Char>, TokenId>>(());
         cursor.seek(&position, Bias::Right);
 
         let chunk = cursor.item()?;

@@ -1,5 +1,5 @@
 use ouro_parse::parse;
-use ouro_parse_types::NodeKind;
+use ouro_parse_types::Node;
 use ouro_resolve::*;
 use ouro_tokenize::tokenize;
 
@@ -21,7 +21,7 @@ fn pprint_name_resolve(input: &str) -> String {
             write!(out, " {string:?}").unwrap();
         }
 
-        if let NodeKind::Ident = node_kind {
+        if let Node::Ident = node_kind {
             let opt_def = iter.next().expect("should align");
             write!(out, " -> {:?}", opt_def.target).unwrap();
         }
@@ -116,7 +116,7 @@ fn test_ref_rings() {
     parse.ok.as_ref().unwrap();
     let res = resolve(&parse.nodes, &tokenize.spans, input);
 
-    let ring = |start: Ref| {
+    let ring = |start: RefId| {
         let mut out = vec![start.raw()];
         let mut cur = res.refs[start].next.into_non_max().unwrap();
         while cur != start {
@@ -127,9 +127,9 @@ fn test_ref_rings() {
     };
 
     // Refs in order: 0=i32, 1=x, 2=x, 3=x (all param x), 4=x (let x), 5=y (let y)
-    assert_eq!(ring(Ref::from_raw(1)), vec![1, 3, 2]);
-    assert_eq!(ring(Ref::from_raw(4)), vec![4]);
-    assert_eq!(ring(Ref::from_raw(5)), vec![5]);
+    assert_eq!(ring(RefId::from_raw(1)), vec![1, 3, 2]);
+    assert_eq!(ring(RefId::from_raw(4)), vec![4]);
+    assert_eq!(ring(RefId::from_raw(5)), vec![5]);
 }
 
 #[test]
@@ -166,33 +166,33 @@ fn test_item_node_and_ref_ranges() {
         let data = res.items[item];
         let ident_count = parsed.nodes.nodes[data.nodes]
             .iter()
-            .filter(|&&k| k == NodeKind::Ident)
+            .filter(|&&k| k == Node::Ident)
             .count();
         assert_eq!((data.refs.end - data.refs.start).to_usize(), ident_count);
     }
 
     assert_eq!(
-        parsed.nodes.nodes[res.items[Item::from_raw(0)].nodes.start],
-        NodeKind::ConstIdent
+        parsed.nodes.nodes[res.items[ItemId::from_raw(0)].nodes.start],
+        Node::ConstIdent
     );
     assert_eq!(
-        parsed.nodes.nodes[res.items[Item::from_raw(1)].nodes.start],
-        NodeKind::ConstIdent
+        parsed.nodes.nodes[res.items[ItemId::from_raw(1)].nodes.start],
+        Node::ConstIdent
     );
     assert_eq!(
-        parsed.nodes.nodes[res.items[Item::from_raw(2)].nodes.start],
-        NodeKind::FnIdent
+        parsed.nodes.nodes[res.items[ItemId::from_raw(2)].nodes.start],
+        Node::FnIdent
     );
     assert_eq!(
-        res.items[Item::from_raw(0)].refs,
-        (Ref::from_raw(0)..Ref::from_raw(2)).into()
+        res.items[ItemId::from_raw(0)].refs,
+        (RefId::from_raw(0)..RefId::from_raw(2)).into()
     );
     assert_eq!(
-        res.items[Item::from_raw(1)].refs,
-        (Ref::from_raw(2)..Ref::from_raw(5)).into()
+        res.items[ItemId::from_raw(1)].refs,
+        (RefId::from_raw(2)..RefId::from_raw(5)).into()
     );
     assert_eq!(
-        res.items[Item::from_raw(2)].refs,
-        (Ref::from_raw(5)..Ref::from_raw(9)).into()
+        res.items[ItemId::from_raw(2)].refs,
+        (RefId::from_raw(5)..RefId::from_raw(9)).into()
     );
 }

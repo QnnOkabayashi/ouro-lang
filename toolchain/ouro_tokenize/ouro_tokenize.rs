@@ -1,7 +1,7 @@
 use logos::{Lexer, Logos};
 use ouro_index_vec::Idx;
 use ouro_span::Byte;
-use ouro_tokenize_types::{TokenImpl, Tokenize};
+use ouro_tokenize_types::{Token, Tokenize};
 
 // Moves the lexer to the end of the string or the end of the line, whichever comes first.
 fn tokenize_string(lexer: &mut Lexer<'_, LogosToken>) -> Result<(), Error> {
@@ -146,56 +146,56 @@ enum LogosToken {
     Whitespace,
 }
 
-fn to_token_impl(token: Result<LogosToken, Error>) -> TokenImpl {
+fn to_token(token: Result<LogosToken, Error>) -> Token {
     match token {
-        Ok(LogosToken::IntLit) => TokenImpl::IntLit,
-        Ok(LogosToken::Ident) => TokenImpl::Ident,
-        Ok(LogosToken::StrLit) => TokenImpl::StrLit,
-        Ok(LogosToken::RawStrLit) => TokenImpl::RawStrLit,
-        Ok(LogosToken::OpenBrace) => TokenImpl::OpenBrace,
-        Ok(LogosToken::CloseBrace) => TokenImpl::CloseBrace,
-        Ok(LogosToken::OpenParen) => TokenImpl::OpenParen,
-        Ok(LogosToken::CloseParen) => TokenImpl::CloseParen,
-        Ok(LogosToken::Dot) => TokenImpl::Dot,
-        Ok(LogosToken::Comma) => TokenImpl::Comma,
-        Ok(LogosToken::Colon) => TokenImpl::Colon,
-        Ok(LogosToken::Semi) => TokenImpl::Semi,
-        Ok(LogosToken::Plus) => TokenImpl::Plus,
-        Ok(LogosToken::Dash) => TokenImpl::Dash,
-        Ok(LogosToken::Star) => TokenImpl::Star,
-        Ok(LogosToken::Slash) => TokenImpl::Slash,
-        Ok(LogosToken::Eq) => TokenImpl::Eq,
-        Ok(LogosToken::EqEq) => TokenImpl::EqEq,
-        Ok(LogosToken::RArrow) => TokenImpl::RArrow,
-        Ok(LogosToken::Bang) => TokenImpl::Bang,
-        Ok(LogosToken::At) => TokenImpl::At,
-        Ok(LogosToken::Ampersand) => TokenImpl::Ampersand,
-        Ok(LogosToken::Lt) => TokenImpl::Lt,
-        Ok(LogosToken::Gt) => TokenImpl::Gt,
-        Ok(LogosToken::Le) => TokenImpl::Le,
-        Ok(LogosToken::Ge) => TokenImpl::Ge,
-        Ok(LogosToken::Pipe) => TokenImpl::Pipe,
-        Ok(LogosToken::OpenBracket) => TokenImpl::OpenBracket,
-        Ok(LogosToken::CloseBracket) => TokenImpl::CloseBracket,
-        Ok(LogosToken::Pub) => TokenImpl::Pub,
-        Ok(LogosToken::Let) => TokenImpl::Let,
-        Ok(LogosToken::Const) => TokenImpl::Const,
-        Ok(LogosToken::Fn) => TokenImpl::Fn,
-        Ok(LogosToken::Struct) => TokenImpl::Struct,
-        Ok(LogosToken::If) => TokenImpl::If,
-        Ok(LogosToken::Else) => TokenImpl::Else,
-        Ok(LogosToken::Comment) => TokenImpl::Comment,
-        Ok(LogosToken::Newline) => TokenImpl::Newline,
-        Ok(LogosToken::Whitespace) => TokenImpl::Whitespace,
-        Err(Error::UnterminatedStr) => TokenImpl::UnterminatedStrLit,
-        Err(Error::Unrecognized) => TokenImpl::Unrecognized,
+        Ok(LogosToken::IntLit) => Token::IntLit,
+        Ok(LogosToken::Ident) => Token::Ident,
+        Ok(LogosToken::StrLit) => Token::StrLit,
+        Ok(LogosToken::RawStrLit) => Token::RawStrLit,
+        Ok(LogosToken::OpenBrace) => Token::OpenBrace,
+        Ok(LogosToken::CloseBrace) => Token::CloseBrace,
+        Ok(LogosToken::OpenParen) => Token::OpenParen,
+        Ok(LogosToken::CloseParen) => Token::CloseParen,
+        Ok(LogosToken::Dot) => Token::Dot,
+        Ok(LogosToken::Comma) => Token::Comma,
+        Ok(LogosToken::Colon) => Token::Colon,
+        Ok(LogosToken::Semi) => Token::Semi,
+        Ok(LogosToken::Plus) => Token::Plus,
+        Ok(LogosToken::Dash) => Token::Dash,
+        Ok(LogosToken::Star) => Token::Star,
+        Ok(LogosToken::Slash) => Token::Slash,
+        Ok(LogosToken::Eq) => Token::Eq,
+        Ok(LogosToken::EqEq) => Token::EqEq,
+        Ok(LogosToken::RArrow) => Token::RArrow,
+        Ok(LogosToken::Bang) => Token::Bang,
+        Ok(LogosToken::At) => Token::At,
+        Ok(LogosToken::Ampersand) => Token::Ampersand,
+        Ok(LogosToken::Lt) => Token::Lt,
+        Ok(LogosToken::Gt) => Token::Gt,
+        Ok(LogosToken::Le) => Token::Le,
+        Ok(LogosToken::Ge) => Token::Ge,
+        Ok(LogosToken::Pipe) => Token::Pipe,
+        Ok(LogosToken::OpenBracket) => Token::OpenBracket,
+        Ok(LogosToken::CloseBracket) => Token::CloseBracket,
+        Ok(LogosToken::Pub) => Token::Pub,
+        Ok(LogosToken::Let) => Token::Let,
+        Ok(LogosToken::Const) => Token::Const,
+        Ok(LogosToken::Fn) => Token::Fn,
+        Ok(LogosToken::Struct) => Token::Struct,
+        Ok(LogosToken::If) => Token::If,
+        Ok(LogosToken::Else) => Token::Else,
+        Ok(LogosToken::Comment) => Token::Comment,
+        Ok(LogosToken::Newline) => Token::Newline,
+        Ok(LogosToken::Whitespace) => Token::Whitespace,
+        Err(Error::UnterminatedStr) => Token::UnterminatedStrLit,
+        Err(Error::Unrecognized) => Token::Unrecognized,
     }
 }
 
 pub fn tokenize(input: &str) -> Tokenize {
     let (tokens, spans) = LogosToken::lexer(input)
         .spanned()
-        .map(|(token, span)| (to_token_impl(token), Byte::from_usize(span.end)))
+        .map(|(token, span)| (to_token(token), Byte::from_usize(span.end)))
         .unzip();
 
     Tokenize { tokens, spans }

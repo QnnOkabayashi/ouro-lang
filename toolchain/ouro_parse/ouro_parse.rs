@@ -1,43 +1,43 @@
 use ouro_index_vec::{Delta, IndexVec};
-use ouro_parse_types::{NodeKind, Nodes};
-use ouro_tokenize_types::{Token, TokenImpl};
+use ouro_parse_types::{Node, Nodes};
+use ouro_tokenize_types::{Token, TokenId};
 
 #[derive(Clone, Debug)]
 pub struct Error {
     pub expected: Expected,
-    pub actual: Option<TokenImpl>,
+    pub actual: Option<Token>,
 }
 
 #[derive(Copy, Clone, Debug)]
 pub enum Expected {
-    Just(TokenImpl),
-    OneOf(&'static [TokenImpl]),
+    Just(Token),
+    OneOf(&'static [Token]),
 }
 
 #[derive(Copy, Clone)]
 struct Cursor<'a> {
-    tokens: &'a IndexVec<Token, TokenImpl>,
-    token: Token,
+    tokens: &'a IndexVec<TokenId, Token>,
+    token: TokenId,
 }
 
 impl<'a> Cursor<'a> {
-    fn new(tokens: &'a IndexVec<Token, TokenImpl>) -> Self {
+    fn new(tokens: &'a IndexVec<TokenId, Token>) -> Self {
         Cursor {
             tokens,
-            token: Token::from_raw(0),
+            token: TokenId::from_raw(0),
         }
     }
 
-    fn eat(&mut self, token: TokenImpl) -> Result<Token, Error> {
+    fn eat(&mut self, token: Token) -> Result<TokenId, Error> {
         self.check(token)?;
         Ok(self.advance_1())
     }
 
-    fn peek(&self) -> Option<TokenImpl> {
+    fn peek(&self) -> Option<Token> {
         self.tokens.get(self.token).copied()
     }
 
-    fn check(&self, token: TokenImpl) -> Result<(), Error> {
+    fn check(&self, token: Token) -> Result<(), Error> {
         if self.peek() == Some(token) {
             Ok(())
         } else {
@@ -48,7 +48,7 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    fn advance_1(&mut self) -> Token {
+    fn advance_1(&mut self) -> TokenId {
         let index = self.token;
         self.token += Delta::ONE;
         self.skip_whitespace();
@@ -56,9 +56,7 @@ impl<'a> Cursor<'a> {
     }
 
     fn skip_whitespace(&mut self) {
-        while let Some(TokenImpl::Comment | TokenImpl::Whitespace | TokenImpl::Newline) =
-            self.peek()
-        {
+        while let Some(Token::Comment | Token::Whitespace | Token::Newline) = self.peek() {
             self.token += Delta::ONE;
         }
     }
@@ -70,7 +68,7 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(tokens: &'a IndexVec<Token, TokenImpl>) -> Self {
+    fn new(tokens: &'a IndexVec<TokenId, Token>) -> Self {
         Parser {
             cursor: Cursor::new(tokens),
             nodes: Nodes {
@@ -81,41 +79,38 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_file(&mut self) -> Result<(), Error> {
-        self.nodes.push(self.cursor.token, NodeKind::FileBegin);
+        self.nodes.push(self.cursor.token, Node::FileBegin);
         self.parse_struct_body()?;
-        self.nodes.push(self.cursor.token, NodeKind::FileEnd);
+        self.nodes.push(self.cursor.token, Node::FileEnd);
         Ok(())
     }
 
     fn parse_struct_body(&mut self) -> Result<(), Error> {
         loop {
             self.cursor.skip_whitespace();
-            if let Some(TokenImpl::Pub) = self.cursor.peek() {
-                self.nodes.push(self.cursor.advance_1(), NodeKind::Pub);
+            if let Some(Token::Pub) = self.cursor.peek() {
+                self.nodes.push(self.cursor.advance_1(), Node::Pub);
                 self.cursor.skip_whitespace();
             }
             match self.cursor.peek() {
-                Some(TokenImpl::Fn) => self.parse_fn()?,
-                Some(TokenImpl::Ident) => {
+                Some(Token::Fn) => self.parse_fn()?,
+                Some(Token::Ident) => {
                     self.parse_field_decl()?;
                     match self.cursor.peek() {
-                        Some(TokenImpl::Comma) => {
+                        Some(Token::Comma) => {
                             let _ = self.cursor.advance_1();
                         }
-                        Some(TokenImpl::CloseBrace) | None => return Ok(()),
+                        Some(Token::CloseBrace) | None => return Ok(()),
                         actual => {
                             return Err(Error {
-                                expected: Expected::OneOf(&[
-                                    TokenImpl::Comma,
-                                    TokenImpl::CloseBrace,
-                                ]),
+                                expected: Expected::OneOf(&[Token::Comma, Token::CloseBrace]),
                                 actual,
                             });
                         }
                     }
                 }
-                Some(TokenImpl::Const) => self.parse_const()?,
-                Some(TokenImpl::Struct) => self.parse_struct_decl()?,
+                Some(Token::Const) => self.parse_const()?,
+                Some(Token::Struct) => self.parse_struct_decl()?,
                 _ => return Ok(()),
             }
         }
@@ -123,53 +118,45 @@ impl<'a> Parser<'a> {
 
     fn parse_struct_decl(&mut self) -> Result<(), Error> {
         self.nodes
-            .push(self.cursor.eat(TokenImpl::Struct)?, NodeKind::Struct);
+            .push(self.cursor.eat(Token::Struct)?, Node::Struct);
         self.nodes
-            .push(self.cursor.eat(TokenImpl::Ident)?, NodeKind::StructIdent);
-        self.nodes.push(
-            self.cursor.eat(TokenImpl::OpenBrace)?,
-            NodeKind::StructBodyBegin,
-        );
+            .push(self.cursor.eat(Token::Ident)?, Node::StructIdent);
+        self.nodes
+            .push(self.cursor.eat(Token::OpenBrace)?, Node::StructBodyBegin);
         self.parse_struct_body()?;
-        self.nodes.push(
-            self.cursor.eat(TokenImpl::CloseBrace)?,
-            NodeKind::StructBodyEnd,
-        );
+        self.nodes
+            .push(self.cursor.eat(Token::CloseBrace)?, Node::StructBodyEnd);
         Ok(())
     }
 
     fn parse_fn(&mut self) -> Result<(), Error> {
+        self.nodes.push(self.cursor.eat(Token::Fn)?, Node::Fn);
         self.nodes
-            .push(self.cursor.eat(TokenImpl::Fn)?, NodeKind::Fn);
-        self.nodes
-            .push(self.cursor.eat(TokenImpl::Ident)?, NodeKind::FnIdent);
+            .push(self.cursor.eat(Token::Ident)?, Node::FnIdent);
         self.parse_fn_params()?;
         // Optional return type: `fn id(T: type, x: T) T { ... }`.
-        if self.cursor.peek() != Some(TokenImpl::OpenBrace) {
+        if self.cursor.peek() != Some(Token::OpenBrace) {
             self.parse_expr()?;
         }
-        self.nodes.push(
-            self.cursor.eat(TokenImpl::OpenBrace)?,
-            NodeKind::FnBodyBegin,
-        );
+        self.nodes
+            .push(self.cursor.eat(Token::OpenBrace)?, Node::FnBodyBegin);
         self.parse_block_body()?;
         self.nodes
-            .push(self.cursor.eat(TokenImpl::CloseBrace)?, NodeKind::FnBodyEnd);
+            .push(self.cursor.eat(Token::CloseBrace)?, Node::FnBodyEnd);
         Ok(())
     }
 
     fn parse_fn_params(&mut self) -> Result<(), Error> {
         self.nodes
-            .push(self.cursor.eat(TokenImpl::OpenParen)?, NodeKind::FnParams);
+            .push(self.cursor.eat(Token::OpenParen)?, Node::FnParams);
         let mut accept_comma = false;
         loop {
             match self.cursor.peek() {
-                Some(TokenImpl::CloseParen) => {
-                    self.nodes
-                        .push(self.cursor.advance_1(), NodeKind::FnParamsEnd);
+                Some(Token::CloseParen) => {
+                    self.nodes.push(self.cursor.advance_1(), Node::FnParamsEnd);
                     return Ok(());
                 }
-                Some(TokenImpl::Comma) if accept_comma => {
+                Some(Token::Comma) if accept_comma => {
                     let _ = self.cursor.advance_1();
                     accept_comma = false;
                 }
@@ -182,54 +169,52 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_fn_param(&mut self) -> Result<(), Error> {
-        let fn_param_ident = self.cursor.eat(TokenImpl::Ident)?;
-        self.cursor.eat(TokenImpl::Colon)?;
+        let fn_param_ident = self.cursor.eat(Token::Ident)?;
+        self.cursor.eat(Token::Colon)?;
         self.parse_expr()?;
-        self.nodes.push(fn_param_ident, NodeKind::FnParamIdent);
+        self.nodes.push(fn_param_ident, Node::FnParamIdent);
         Ok(())
     }
 
     fn parse_block_body(&mut self) -> Result<(), Error> {
         loop {
             match self.cursor.peek() {
-                Some(TokenImpl::Let) => self.parse_let()?,
-                Some(TokenImpl::CloseBrace) => return Ok(()),
+                Some(Token::Let) => self.parse_let()?,
+                Some(Token::CloseBrace) => return Ok(()),
                 _ => return self.parse_expr(),
             }
         }
     }
 
     fn parse_let(&mut self) -> Result<(), Error> {
-        self.nodes.push(self.cursor.advance_1(), NodeKind::Let);
-        let let_ident = self.cursor.eat(TokenImpl::Ident)?;
-        self.nodes
-            .push(self.cursor.eat(TokenImpl::Eq)?, NodeKind::LetEq);
+        self.nodes.push(self.cursor.advance_1(), Node::Let);
+        let let_ident = self.cursor.eat(Token::Ident)?;
+        self.nodes.push(self.cursor.eat(Token::Eq)?, Node::LetEq);
         self.parse_expr()?;
-        self.nodes.push(let_ident, NodeKind::LetIdent);
-        self.cursor.eat(TokenImpl::Semi)?;
+        self.nodes.push(let_ident, Node::LetIdent);
+        self.cursor.eat(Token::Semi)?;
         Ok(())
     }
 
     fn parse_const(&mut self) -> Result<(), Error> {
-        self.nodes.push(self.cursor.advance_1(), NodeKind::Const);
+        self.nodes.push(self.cursor.advance_1(), Node::Const);
         self.nodes
-            .push(self.cursor.eat(TokenImpl::Ident)?, NodeKind::ConstIdent);
-        self.nodes
-            .push(self.cursor.eat(TokenImpl::Eq)?, NodeKind::ConstEq);
+            .push(self.cursor.eat(Token::Ident)?, Node::ConstIdent);
+        self.nodes.push(self.cursor.eat(Token::Eq)?, Node::ConstEq);
         self.parse_expr()?;
         self.nodes
-            .push(self.cursor.eat(TokenImpl::Semi)?, NodeKind::ConstEnd);
+            .push(self.cursor.eat(Token::Semi)?, Node::ConstEnd);
         Ok(())
     }
 
     fn parse_expr(&mut self) -> Result<(), Error> {
         self.parse_sum()?;
         let kind = match self.cursor.peek() {
-            Some(TokenImpl::Lt) => Some(NodeKind::Lt),
-            Some(TokenImpl::Gt) => Some(NodeKind::Gt),
-            Some(TokenImpl::Le) => Some(NodeKind::Le),
-            Some(TokenImpl::Ge) => Some(NodeKind::Ge),
-            Some(TokenImpl::EqEq) => Some(NodeKind::EqEq),
+            Some(Token::Lt) => Some(Node::Lt),
+            Some(Token::Gt) => Some(Node::Gt),
+            Some(Token::Le) => Some(Node::Le),
+            Some(Token::Ge) => Some(Node::Ge),
+            Some(Token::EqEq) => Some(Node::EqEq),
             _ => None,
         };
         if let Some(kind) = kind {
@@ -244,8 +229,8 @@ impl<'a> Parser<'a> {
         self.parse_term()?;
         loop {
             let kind = match self.cursor.peek() {
-                Some(TokenImpl::Plus) => NodeKind::Add,
-                Some(TokenImpl::Dash) => NodeKind::Sub,
+                Some(Token::Plus) => Node::Add,
+                Some(Token::Dash) => Node::Sub,
                 _ => return Ok(()),
             };
             let token = self.cursor.advance_1();
@@ -258,8 +243,8 @@ impl<'a> Parser<'a> {
         self.parse_factor()?;
         loop {
             let kind = match self.cursor.peek() {
-                Some(TokenImpl::Star) => NodeKind::Mul,
-                Some(TokenImpl::Slash) => NodeKind::Div,
+                Some(Token::Star) => Node::Mul,
+                Some(Token::Slash) => Node::Div,
                 _ => return Ok(()),
             };
             let token = self.cursor.advance_1();
@@ -270,8 +255,8 @@ impl<'a> Parser<'a> {
 
     fn parse_factor(&mut self) -> Result<(), Error> {
         let kind = match self.cursor.peek() {
-            Some(TokenImpl::Bang) => NodeKind::Not,
-            Some(TokenImpl::Dash) => NodeKind::Neg,
+            Some(Token::Bang) => Node::Not,
+            Some(Token::Dash) => Node::Neg,
             _ => return self.parse_atom(),
         };
         let token = self.cursor.advance_1();
@@ -282,27 +267,27 @@ impl<'a> Parser<'a> {
 
     fn parse_atom(&mut self) -> Result<(), Error> {
         match self.cursor.peek() {
-            Some(TokenImpl::OpenBrace) => self.parse_block()?,
-            Some(TokenImpl::If) => self.parse_if()?,
-            Some(TokenImpl::Ident) => {
-                self.nodes.push(self.cursor.advance_1(), NodeKind::Ident);
+            Some(Token::OpenBrace) => self.parse_block()?,
+            Some(Token::If) => self.parse_if()?,
+            Some(Token::Ident) => {
+                self.nodes.push(self.cursor.advance_1(), Node::Ident);
             }
-            Some(TokenImpl::IntLit) => {
-                self.nodes.push(self.cursor.advance_1(), NodeKind::IntLit);
+            Some(Token::IntLit) => {
+                self.nodes.push(self.cursor.advance_1(), Node::IntLit);
             }
-            Some(TokenImpl::StrLit) => {
-                self.nodes.push(self.cursor.advance_1(), NodeKind::Str);
+            Some(Token::StrLit) => {
+                self.nodes.push(self.cursor.advance_1(), Node::Str);
             }
-            Some(TokenImpl::At) => self.parse_builtin()?,
+            Some(Token::At) => self.parse_builtin()?,
             actual => {
                 return Err(Error {
                     expected: Expected::OneOf(&[
-                        TokenImpl::OpenBrace,
-                        TokenImpl::If,
-                        TokenImpl::Ident,
-                        TokenImpl::IntLit,
-                        TokenImpl::StrLit,
-                        TokenImpl::At,
+                        Token::OpenBrace,
+                        Token::If,
+                        Token::Ident,
+                        Token::IntLit,
+                        Token::StrLit,
+                        Token::At,
                     ]),
                     actual,
                 });
@@ -310,12 +295,11 @@ impl<'a> Parser<'a> {
         }
         loop {
             match self.cursor.peek() {
-                Some(TokenImpl::Dot) => {
+                Some(Token::Dot) => {
                     let _dot = self.cursor.advance_1();
-                    self.nodes
-                        .push(self.cursor.eat(TokenImpl::Ident)?, NodeKind::Field);
+                    self.nodes.push(self.cursor.eat(Token::Ident)?, Node::Field);
                 }
-                Some(TokenImpl::OpenParen) => self.parse_call_args()?,
+                Some(Token::OpenParen) => self.parse_call_args()?,
                 _ => return Ok(()),
             }
         }
@@ -323,42 +307,41 @@ impl<'a> Parser<'a> {
 
     fn parse_block(&mut self) -> Result<(), Error> {
         self.nodes
-            .push(self.cursor.eat(TokenImpl::OpenBrace)?, NodeKind::Block);
+            .push(self.cursor.eat(Token::OpenBrace)?, Node::Block);
         self.parse_block_body()?;
         self.nodes
-            .push(self.cursor.eat(TokenImpl::CloseBrace)?, NodeKind::BlockEnd);
+            .push(self.cursor.eat(Token::CloseBrace)?, Node::BlockEnd);
         Ok(())
     }
 
     fn parse_if(&mut self) -> Result<(), Error> {
-        self.nodes
-            .push(self.cursor.eat(TokenImpl::If)?, NodeKind::If);
+        self.nodes.push(self.cursor.eat(Token::If)?, Node::If);
         self.parse_expr()?;
         self.nodes
-            .push(self.cursor.eat(TokenImpl::OpenBrace)?, NodeKind::IfThen);
+            .push(self.cursor.eat(Token::OpenBrace)?, Node::IfThen);
         self.parse_block_body()?;
         self.nodes
-            .push(self.cursor.eat(TokenImpl::CloseBrace)?, NodeKind::BlockEnd);
-        if self.cursor.peek() == Some(TokenImpl::Else) {
-            self.nodes.push(self.cursor.advance_1(), NodeKind::Else);
+            .push(self.cursor.eat(Token::CloseBrace)?, Node::BlockEnd);
+        if self.cursor.peek() == Some(Token::Else) {
+            self.nodes.push(self.cursor.advance_1(), Node::Else);
             self.parse_block()?;
         }
         let end_token = *self.nodes.tokens.last().unwrap();
-        self.nodes.push(end_token, NodeKind::IfEnd);
+        self.nodes.push(end_token, Node::IfEnd);
         Ok(())
     }
 
     fn parse_call_args(&mut self) -> Result<(), Error> {
-        self.nodes.push(self.cursor.advance_1(), NodeKind::Call);
+        self.nodes.push(self.cursor.advance_1(), Node::Call);
         let mut accept_comma = false;
         let mut in_kwargs = false;
         loop {
             match self.cursor.peek() {
-                Some(TokenImpl::CloseParen) => {
-                    self.nodes.push(self.cursor.advance_1(), NodeKind::CallEnd);
+                Some(Token::CloseParen) => {
+                    self.nodes.push(self.cursor.advance_1(), Node::CallEnd);
                     return Ok(());
                 }
-                Some(TokenImpl::Comma) if accept_comma => {
+                Some(Token::Comma) if accept_comma => {
                     let _ = self.cursor.advance_1();
                     accept_comma = false;
                 }
@@ -367,25 +350,25 @@ impl<'a> Parser<'a> {
                     let _ = lookahead.advance_1();
                     let second = lookahead.peek();
                     let mut arg_name = None;
-                    if peek == Some(TokenImpl::Ident) && second == Some(TokenImpl::Colon) {
+                    if peek == Some(Token::Ident) && second == Some(Token::Colon) {
                         arg_name = Some(self.cursor.advance_1());
                         let _colon = self.cursor.advance_1();
                         in_kwargs = true;
                     } else if in_kwargs {
                         return Err(match peek {
-                            Some(TokenImpl::Ident) => Error {
-                                expected: Expected::Just(TokenImpl::Colon),
+                            Some(Token::Ident) => Error {
+                                expected: Expected::Just(Token::Colon),
                                 actual: second,
                             },
                             actual => Error {
-                                expected: Expected::Just(TokenImpl::Ident),
+                                expected: Expected::Just(Token::Ident),
                                 actual,
                             },
                         });
                     }
                     self.parse_expr()?;
                     if let Some(ident) = arg_name {
-                        self.nodes.push(ident, NodeKind::CallArgIdent);
+                        self.nodes.push(ident, Node::CallArgIdent);
                     }
                     accept_comma = true;
                 }
@@ -394,25 +377,24 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_field_decl(&mut self) -> Result<(), Error> {
-        let field_ident = self.cursor.eat(TokenImpl::Ident)?;
-        self.cursor.eat(TokenImpl::Colon)?;
+        let field_ident = self.cursor.eat(Token::Ident)?;
+        self.cursor.eat(Token::Colon)?;
         self.parse_expr()?;
-        self.nodes.push(field_ident, NodeKind::StructFieldIdent);
+        self.nodes.push(field_ident, Node::StructFieldIdent);
         Ok(())
     }
 
     fn parse_builtin(&mut self) -> Result<(), Error> {
+        self.nodes.push(self.cursor.advance_1(), Node::BuiltinAt);
         self.nodes
-            .push(self.cursor.advance_1(), NodeKind::BuiltinAt);
-        self.nodes
-            .push(self.cursor.eat(TokenImpl::Ident)?, NodeKind::BuiltinIdent);
+            .push(self.cursor.eat(Token::Ident)?, Node::BuiltinIdent);
         self.cursor.skip_whitespace();
-        self.cursor.check(TokenImpl::OpenParen)?;
+        self.cursor.check(Token::OpenParen)?;
         self.parse_call_args()
     }
 }
 
-pub fn parse(tokens: &IndexVec<Token, TokenImpl>) -> Parse {
+pub fn parse(tokens: &IndexVec<TokenId, Token>) -> Parse {
     let mut parser = Parser::new(tokens);
     let ok = parser.parse_file();
     Parse {

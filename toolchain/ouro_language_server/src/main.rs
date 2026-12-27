@@ -15,19 +15,19 @@ use lsp_types::{
     lsp_request,
 };
 use ouro_index_vec::{Delta, Idx};
-use ouro_parse_types::{NodeKind, Nodes};
+use ouro_parse_types::{Node, Nodes};
 use tower::ServiceBuilder;
 use tracing::{Level, info};
 
-use ouro_resolve::{Ref, Resolve};
+use ouro_resolve::{RefId, Resolve};
 use ouro_token_sum_tree::{RowColDelta, TokenSourceMap};
-use ouro_tokenize_types::Token;
+use ouro_tokenize_types::TokenId;
 
 #[derive(Debug)]
 struct Analysis {
     source_map: TokenSourceMap,
-    /// Given a Token, is it a Ref?
-    token_to_ref: HashMap<Token, Ref>,
+    /// Given a TokenId, is it a RefId?
+    token_to_ref: HashMap<TokenId, RefId>,
     nodes: Nodes,
     resolve: Option<Resolve>,
 }
@@ -39,14 +39,14 @@ impl Analysis {
         let parse = ouro_parse::parse(&tokenize.tokens);
 
         // Number the idents in order: 0, 1, 2, ...
-        // This assumes `ouro_resolve` hands out `Ref`s in the same order.
+        // This assumes `ouro_resolve` hands out `RefId`s in the same order.
         let token_to_ref = parse
             .nodes
             .nodes
             .iter_enumerated()
-            .filter(|&(_, &kind)| kind == NodeKind::Ident)
+            .filter(|&(_, &kind)| kind == Node::Ident)
             .enumerate()
-            .map(|(i, (node, _))| (parse.nodes.tokens[node], Ref::from_usize(i)))
+            .map(|(i, (node, _))| (parse.nodes.tokens[node], RefId::from_usize(i)))
             .collect();
 
         let resolve = parse

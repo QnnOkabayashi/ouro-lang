@@ -4,12 +4,12 @@ use std::fmt::Debug;
 
 ouro_index_vec::define_index_type! {
     #[derive(Default)]
-    pub struct Token = u32;
+    pub struct TokenId = u32;
 }
 
 #[derive(Debug)]
 pub struct Tokenize {
-    pub tokens: IndexVec<Token, TokenImpl>,
+    pub tokens: IndexVec<TokenId, Token>,
     pub spans: ByteSpans,
 }
 
@@ -25,10 +25,10 @@ pub struct Tokenize {
 /// ```
 ///
 /// The extra entry sits at the one-past-the-end token: with `n` tokens,
-/// `starts[Token(n)]` is valid even though there is no token `n`.
+/// `starts[TokenId(n)]` is valid even though there is no token `n`.
 #[derive(Debug)]
 pub struct Spans<U: Unit> {
-    starts: IndexVec<Token, U>,
+    starts: IndexVec<TokenId, U>,
 }
 
 pub type ByteSpans = Spans<Byte>;
@@ -50,7 +50,7 @@ impl<U: Unit> Extend<U> for Spans<U> {
 }
 
 impl<U: Unit> Spans<U> {
-    pub fn to_span(&self, token: Token) -> Span<U> {
+    pub fn to_span(&self, token: TokenId) -> Span<U> {
         // Each token ends where the next one starts.
         Span {
             start: self.starts[token],
@@ -59,9 +59,9 @@ impl<U: Unit> Spans<U> {
     }
 }
 
-/// Token types.
+/// TokenId types.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub enum TokenImpl {
+pub enum Token {
     /// Integers, or anything that might look like one.
     IntLit,
     /// Identifiers.
