@@ -1,4 +1,4 @@
-use ouro_index_vec::{Delta, IndexVec, MaxOr};
+use ouro_index_vec::{IndexVec, MaxOr};
 use ouro_parse_types::{Node, NodeKind, NodeSource, Nodes};
 use ouro_tokenize_types::ByteSpans;
 use std::collections::HashMap;
@@ -51,7 +51,6 @@ struct DedupEntry {
 
 #[derive(Default)]
 struct Resolver<'a> {
-    next_node: Node,
     scope_start: Node,
     local_depth: u32,
     stack: Vec<StackEntry>,
@@ -60,9 +59,7 @@ struct Resolver<'a> {
 }
 
 impl<'a> Resolver<'a> {
-    fn step(&mut self, node_kind: NodeKind, source: NodeSource<'a>) {
-        let node = self.next_node;
-        self.next_node += Delta::ONE;
+    fn step(&mut self, node: Node, node_kind: NodeKind, source: NodeSource<'a>) {
         match node_kind {
             NodeKind::StructIdent | NodeKind::FnIdent | NodeKind::ConstIdent => {
                 self.stack.push(StackEntry::Def {
@@ -163,8 +160,8 @@ impl<'a> Resolver<'a> {
 pub fn resolve(nodes: &Nodes, spans: &ByteSpans, source: &str) -> Resolve {
     let mut resolver = Resolver::default();
     let node_source = nodes.source(spans, source);
-    for &node_kind in &nodes.nodes {
-        resolver.step(node_kind, node_source);
+    for (node, &node_kind) in nodes.nodes.iter_enumerated() {
+        resolver.step(node, node_kind, node_source);
     }
     resolver.out
 }
