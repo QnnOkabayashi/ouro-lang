@@ -1,0 +1,16 @@
+[package]
+name = "values"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "values.rs"
+
+[[test]]
+name = "values_test"
+path = "values_test.rs"
+
+[dependencies]
+atom.workspace = true
+index_vec.workspace = true
+shape.workspace = true

@@ -17,6 +17,7 @@ index_vec = { path = "crates/index_vec" }
 parse = { path = "crates/parse" }
 parse_types = { path = "crates/parse_types" }
 resolve = { path = "crates/resolve" }
+shape = { path = "crates/shape" }
 span = { path = "crates/span" }
 token_sum_tree = { path = "crates/token_sum_tree" }
 tokenize = { path = "crates/tokenize" }
