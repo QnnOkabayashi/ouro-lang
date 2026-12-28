@@ -1,0 +1,15 @@
+[package]
+name = "sym"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "sym.rs"
+
+[[test]]
+name = "sym_test"
+path = "sym_test.rs"
+
+[dependencies]
+index_vec.workspace = true
+layout.workspace = true

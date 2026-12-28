@@ -42,6 +42,7 @@ name = "atom"
 version = "0.0.0"
 dependencies = [
  "index_vec",
+ "layout",
  "resolve",
 ]
 
@@ -867,6 +868,14 @@ dependencies = [
  "serde_core",
  "sval",
  "sval_nested",
+]
+
+[[package]]
+name = "sym"
+version = "0.0.0"
+dependencies = [
+ "index_vec",
+ "layout",
 ]
 
 [[package]]

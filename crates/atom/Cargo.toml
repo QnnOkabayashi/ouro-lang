@@ -12,4 +12,5 @@ path = "atom_test.rs"
 
 [dependencies]
 index_vec.workspace = true
+layout.workspace = true
 resolve.workspace = true
