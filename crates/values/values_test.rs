@@ -51,9 +51,10 @@ fn inlined_frame_reuses_union_slots_in_place() {
 
     assert_eq!(values.atoms.len(), 5);
     assert_eq!(values.places.next_idx(), call0);
-    assert_eq!(values.read_atom(&shapes, a), Some(Atom::I32(10)));
-    assert_eq!(values.read_atom(&shapes, b), Some(Atom::I32(20)));
-    assert_eq!(values.read_atom(&shapes, ret), Some(Atom::I32(20)));
+    assert_eq!(values.read_i32(&shapes, a), Some(10));
+    assert_eq!(values.read_i32(&shapes, b), Some(20));
+    assert_eq!(values.read_i32(&shapes, ret), Some(20));
+    assert!(values.is_concrete(&shapes, root));
 
     values.free_frame(root);
     assert!(values.atoms.is_empty());

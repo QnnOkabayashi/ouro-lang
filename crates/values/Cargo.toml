@@ -13,4 +13,5 @@ path = "values_test.rs"
 [dependencies]
 atom.workspace = true
 index_vec.workspace = true
+resolve.workspace = true
 shape.workspace = true

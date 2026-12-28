@@ -1,5 +1,6 @@
-use atom::{Atom, AtomId};
+use atom::{Atom, AtomId, BuiltinType};
 use index_vec::{Delta, IndexVec, MaxOr};
+use resolve::ItemId;
 use shape::{ShapeId, ShapeKind, ShapeMemberId, Shapes, Value};
 
 #[derive(Debug, Default)]
@@ -86,6 +87,40 @@ impl Values {
     pub fn read_atom(&self, shapes: &Shapes, place_id: PlaceId) -> Option<Atom> {
         let value = self.places[place_id].value;
         (shapes.shapes[value.shape].kind == ShapeKind::Atom).then(|| self.atoms[value.start])
+    }
+
+    pub fn read_bool(&self, shapes: &Shapes, place_id: PlaceId) -> Option<bool> {
+        match self.read_atom(shapes, place_id)? {
+            Atom::Bool(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn read_i32(&self, shapes: &Shapes, place_id: PlaceId) -> Option<i32> {
+        match self.read_atom(shapes, place_id)? {
+            Atom::I32(n) => Some(n),
+            _ => None,
+        }
+    }
+
+    pub fn read_builtin_type(&self, shapes: &Shapes, place_id: PlaceId) -> Option<BuiltinType> {
+        match self.read_atom(shapes, place_id)? {
+            Atom::Type(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
+    pub fn read_item(&self, shapes: &Shapes, place_id: PlaceId) -> Option<ItemId> {
+        match self.read_atom(shapes, place_id)? {
+            Atom::Item(item) => Some(item),
+            _ => None,
+        }
+    }
+
+    pub fn is_concrete(&self, shapes: &Shapes, place_id: PlaceId) -> bool {
+        self.place_atoms(shapes, place_id)
+            .iter()
+            .all(|a| a.is_concrete())
     }
 }
 

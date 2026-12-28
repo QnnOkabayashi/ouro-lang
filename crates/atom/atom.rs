@@ -13,6 +13,12 @@ pub enum Atom {
     Item(ItemId),
 }
 
+impl Atom {
+    pub fn is_concrete(self) -> bool {
+        !matches!(self, Self::Uninit)
+    }
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum BuiltinType {
     Type,
