@@ -10,10 +10,10 @@ pub struct Shapes {
 }
 
 impl Shapes {
-    pub fn push_primitive(&mut self) -> ShapeId {
+    pub fn push_atom(&mut self) -> ShapeId {
         self.shapes.push(Shape {
             atom_count: Delta::ONE,
-            kind: ShapeKind::Primitive,
+            kind: ShapeKind::Atom,
         })
     }
 
@@ -68,7 +68,7 @@ pub struct Shape {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ShapeKind {
-    Primitive,
+    Atom,
     Symbolic(SymId),
     Product(Range<ShapeMemberId>),
     Union(Range<ShapeMemberId>),

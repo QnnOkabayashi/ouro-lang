@@ -11,8 +11,8 @@ fn dense_struct_sizes() {
 #[test]
 fn product_shapes() {
     let mut shapes = Shapes::default();
-    let bool_shape = shapes.push_primitive();
-    let i32_shape = shapes.push_primitive();
+    let bool_shape = shapes.push_atom();
+    let i32_shape = shapes.push_atom();
 
     let pair = shapes.push_product(&[bool_shape, i32_shape]);
     assert_eq!(shapes.shapes[pair].atom_count, Delta::from_raw(2));
@@ -32,8 +32,8 @@ fn product_shapes() {
 #[test]
 fn union_shapes() {
     let mut shapes = Shapes::default();
-    let bool_shape = shapes.push_primitive();
-    let i32_shape = shapes.push_primitive();
+    let bool_shape = shapes.push_atom();
+    let i32_shape = shapes.push_atom();
     let pair = shapes.push_product(&[bool_shape, i32_shape]);
     let big = shapes.push_product(&[bool_shape, bool_shape, bool_shape, bool_shape, bool_shape]);
 
