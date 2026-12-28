@@ -1,5 +1,6 @@
 use std::range::Range;
 
+use atoms::AtomId;
 use index_vec::{Delta, IndexVec};
 
 #[derive(Debug, Default)]
@@ -73,8 +74,4 @@ index_vec::define_index_type! {
 pub struct ShapeMember {
     pub atom_off: Delta<AtomId>,
     pub shape: ShapeId,
-}
-
-index_vec::define_index_type! {
-    pub struct AtomId = u32;
 }

@@ -1,0 +1,15 @@
+[package]
+name = "atoms"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "atoms.rs"
+
+[[test]]
+name = "atoms_test"
+path = "atoms_test.rs"
+
+[dependencies]
+index_vec.workspace = true
+resolve.workspace = true

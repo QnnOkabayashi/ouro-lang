@@ -12,6 +12,7 @@ edition = "2024"
 insta = "1.46.1"
 
 # Internal crates. Depend on one with `foo.workspace = true`.
+atoms = { path = "crates/atoms" }
 index_vec = { path = "crates/index_vec" }
 parse = { path = "crates/parse" }
 parse_types = { path = "crates/parse_types" }
