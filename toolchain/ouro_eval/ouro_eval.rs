@@ -75,6 +75,21 @@ impl Shapes {
             kind: ShapeKind::Product(members),
         })
     }
+
+    pub fn push_union(&mut self, variants: &[ShapeId]) -> ShapeId {
+        let mut layout = Layout::ZERO;
+        let members = self.members.extend(variants.iter().map(|&variant| {
+            layout = layout.union(self.shapes[variant].layout);
+            ShapeMember {
+                byte_off: 0,
+                shape: variant,
+            }
+        }));
+        self.shapes.push(Shape {
+            layout: layout.pad(),
+            kind: ShapeKind::Union(members),
+        })
+    }
 }
 
 ouro_index_vec::define_index_type! {
@@ -91,6 +106,7 @@ pub struct Shape {
 pub enum ShapeKind {
     Primitive,
     Product(Range<ShapeMemberId>),
+    Union(Range<ShapeMemberId>),
 }
 
 ouro_index_vec::define_index_type! {

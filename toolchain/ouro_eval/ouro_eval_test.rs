@@ -42,3 +42,23 @@ fn product_shapes() {
     let big = shapes.push_product(&[bool_shape, bool_shape, bool_shape, bool_shape, bool_shape]);
     assert_eq!(shapes.shapes[big].layout, Layout::new(5, 1));
 }
+
+#[test]
+fn union_shapes() {
+    let mut shapes = Shapes::default();
+    let bool_shape = shapes.push_primitive(Layout::new(1, 1));
+    let i32_shape = shapes.push_primitive(Layout::new(4, 4));
+    let pair = shapes.push_product(&[bool_shape, i32_shape]);
+    let big = shapes.push_product(&[bool_shape, bool_shape, bool_shape, bool_shape, bool_shape]);
+
+    let callee_union = shapes.push_union(&[pair, big]);
+    assert_eq!(shapes.shapes[callee_union].layout, Layout::new(8, 4));
+    let ShapeKind::Union(variants) = shapes.shapes[callee_union].kind else {
+        panic!("expected Union shape");
+    };
+    let members = &shapes.members[variants];
+    assert_eq!(members[0].byte_off, 0);
+    assert_eq!(members[1].byte_off, 0);
+    assert_eq!(members[0].shape, pair);
+    assert_eq!(members[1].shape, big);
+}
