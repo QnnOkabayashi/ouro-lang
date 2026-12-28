@@ -45,6 +45,13 @@ impl ByteExprs {
         Bytes::Expr(self.exprs.push(ByteExpr::AlignOf(sym)))
     }
 
+    pub fn sym_layout(&mut self, sym: SymId) -> Layout {
+        Layout {
+            size: self.size_of(sym),
+            align: self.align_of(sym),
+        }
+    }
+
     pub fn add(&mut self, a: Bytes, b: Bytes) -> Bytes {
         match (a, b) {
             (Bytes::Const(a), Bytes::Const(b)) => Bytes::Const(a + b),
@@ -94,6 +101,45 @@ impl ByteExprs {
             (Bytes::Expr(s), Bytes::Expr(a)) => {
                 Bytes::Expr(self.exprs.push(ByteExpr::AlignUpExprExpr(s, a)))
             }
+        }
+    }
+
+    pub fn append(&mut self, base: Layout, field: Layout) -> (Layout, Bytes) {
+        let offset = self.align_up(base.size, field.align);
+        let size = self.add(offset, field.size);
+        let align = self.max_align(base.align, field.align);
+        (Layout { size, align }, offset)
+    }
+
+    pub fn union(&mut self, a: Layout, b: Layout) -> Layout {
+        Layout {
+            size: self.max(a.size, b.size),
+            align: self.max_align(a.align, b.align),
+        }
+    }
+
+    pub fn pad(&mut self, layout: Layout) -> Layout {
+        Layout {
+            size: self.align_up(layout.size, layout.align),
+            align: layout.align,
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Layout {
+    pub size: Bytes,
+    pub align: Bytes,
+}
+
+impl Layout {
+    pub const ZERO: Self = Self::new(0, 1);
+
+    pub const fn new(size: u32, align: u32) -> Self {
+        assert!(align.is_power_of_two());
+        Self {
+            size: Bytes::Const(size),
+            align: Bytes::Const(align),
         }
     }
 }
