@@ -5,8 +5,8 @@ use layout::{Bytes, EvalBuf, Layout, SymId};
 
 #[test]
 fn dense_struct_sizes() {
-    assert_eq!(std::mem::size_of::<ShapeMember>(), 12);
-    assert_eq!(std::mem::size_of::<Shape>(), 28);
+    assert_eq!(size_of::<ShapeMember>(), 12);
+    assert_eq!(size_of::<Shape>(), 28);
 }
 
 #[test]

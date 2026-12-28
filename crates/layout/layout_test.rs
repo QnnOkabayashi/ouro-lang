@@ -4,9 +4,9 @@ use layout::{ByteExpr, ByteExprs, Bytes, EvalBuf, Layout, SymId};
 
 #[test]
 fn dense_struct_sizes() {
-    assert_eq!(std::mem::size_of::<Layout>(), 16);
-    assert_eq!(std::mem::size_of::<ByteExpr>(), 12);
-    assert_eq!(std::mem::size_of::<Bytes>(), 8);
+    assert_eq!(size_of::<Layout>(), 16);
+    assert_eq!(size_of::<ByteExpr>(), 12);
+    assert_eq!(size_of::<Bytes>(), 8);
 }
 
 #[test]
