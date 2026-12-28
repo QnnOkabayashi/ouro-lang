@@ -38,7 +38,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "atoms"
+name = "atom"
 version = "0.0.0"
 dependencies = [
  "index_vec",
@@ -154,7 +154,7 @@ dependencies = [
 name = "eval"
 version = "0.0.0"
 dependencies = [
- "atoms",
+ "atom",
  "index_vec",
 ]
 

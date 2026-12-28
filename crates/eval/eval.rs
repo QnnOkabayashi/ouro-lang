@@ -1,6 +1,6 @@
 use std::range::Range;
 
-use atoms::AtomId;
+use atom::AtomId;
 use index_vec::{Delta, IndexVec};
 
 #[derive(Debug, Default)]
