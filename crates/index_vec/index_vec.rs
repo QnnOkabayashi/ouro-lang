@@ -93,6 +93,15 @@ impl<I: Idx, T> IndexVec<I, T> {
         self.raw.extend_from_slice(other);
         (start..self.next_idx()).into()
     }
+
+    pub fn copy_within(&mut self, src: impl Into<std::range::Range<I>>, dst: I)
+    where
+        T: Copy,
+    {
+        let src = src.into();
+        self.raw
+            .copy_within(src.start.index()..src.end.index(), dst.index());
+    }
 }
 
 impl<I: Idx, T> Index<I> for IndexVec<I, T> {
