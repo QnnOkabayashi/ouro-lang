@@ -1,3 +1,5 @@
+use std::range::Range;
+
 use index_vec::IndexVec;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -7,6 +9,7 @@ pub enum Bytes {
 }
 
 index_vec::define_index_type! {
+    #[derive(Default)]
     pub struct ByteExprId = u32;
 }
 
@@ -123,6 +126,56 @@ impl ByteExprs {
             size: self.align_up(layout.size, layout.align),
             align: layout.align,
         }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EvalBuf {
+    start: ByteExprId,
+    vals: Vec<u32>,
+}
+
+impl EvalBuf {
+    pub fn eval(
+        &mut self,
+        exprs: &ByteExprs,
+        range: Range<ByteExprId>,
+        mut resolve: impl FnMut(SymId) -> Option<(u32, u32)>,
+    ) -> Result<(), SymId> {
+        let slice = &exprs.exprs[range];
+        self.start = range.start;
+        self.vals.clear();
+        self.vals.reserve(slice.len());
+        for &expr in slice {
+            let val = match expr {
+                ByteExpr::SizeOf(sym) => resolve(sym).ok_or(sym)?.0,
+                ByteExpr::AlignOf(sym) => resolve(sym).ok_or(sym)?.1,
+                ByteExpr::AddExprConst(e, c) => self.expr(e) + c,
+                ByteExpr::AddExprExpr(a, b) => self.expr(a) + self.expr(b),
+                ByteExpr::MaxExprConst(e, c) => self.expr(e).max(c),
+                ByteExpr::MaxExprExpr(a, b) => self.expr(a).max(self.expr(b)),
+                ByteExpr::AlignUpConstExpr(s, a) => s.next_multiple_of(self.expr(a)),
+                ByteExpr::AlignUpExprConst(s, a) => self.expr(s).next_multiple_of(a),
+                ByteExpr::AlignUpExprExpr(s, a) => self.expr(s).next_multiple_of(self.expr(a)),
+            };
+            self.vals.push(val);
+        }
+        Ok(())
+    }
+
+    pub fn bytes(&self, b: Bytes) -> u32 {
+        match b {
+            Bytes::Const(n) => n,
+            Bytes::Expr(id) => self.expr(id),
+        }
+    }
+
+    pub fn layout(&self, layout: Layout) -> (u32, u32) {
+        (self.bytes(layout.size), self.bytes(layout.align))
+    }
+
+    fn expr(&self, id: ByteExprId) -> u32 {
+        self.vals[(id - self.start).to_usize()]
     }
 }
 

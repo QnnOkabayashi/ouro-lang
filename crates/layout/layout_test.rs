@@ -1,4 +1,6 @@
-use layout::{ByteExpr, ByteExprs, Bytes, Layout, SymId};
+use std::range::Range;
+
+use layout::{ByteExpr, ByteExprs, Bytes, EvalBuf, Layout, SymId};
 
 #[test]
 fn dense_struct_sizes() {
@@ -58,4 +60,77 @@ fn layout_append_union_and_pad() {
     let u = exprs.union(five_bytes, i);
     assert_eq!(exprs.pad(u), Layout::new(8, 4));
     assert!(exprs.exprs.is_empty());
+}
+
+#[test]
+fn symbolic_layouts_resolve_when_substituted() {
+    let mut exprs = ByteExprs::default();
+    let b = Layout::new(1, 1);
+    let i = Layout::new(4, 4);
+
+    let unrelated_sym = SymId::from_raw(99);
+    let unrelated = exprs.sym_layout(unrelated_sym);
+    let _ = exprs.append(b, unrelated);
+
+    let t_sym = SymId::from_raw(0);
+    let u_sym = SymId::from_raw(1);
+
+    let start = exprs.exprs.next_idx();
+    let t = exprs.sym_layout(t_sym);
+    let (l, off_flag) = exprs.append(Layout::ZERO, b);
+    let (l, off_x) = exprs.append(l, t);
+    let (l, off_tag) = exprs.append(l, i);
+    let wrapper = exprs.pad(l);
+    let five_bytes = Layout::new(5, 1);
+    let union = exprs.union(t, five_bytes);
+    let union = exprs.pad(union);
+    let wrapper_range = Range {
+        start,
+        end: exprs.exprs.next_idx(),
+    };
+
+    assert_eq!(off_flag, Bytes::Const(0));
+    assert!(matches!(off_x, Bytes::Expr(_)));
+    assert!(matches!(off_tag, Bytes::Expr(_)));
+
+    let mut buf = EvalBuf::default();
+    buf.eval(&exprs, wrapper_range, |s| {
+        assert_ne!(s, unrelated_sym);
+        (s == t_sym).then_some((4, 4))
+    })
+    .unwrap();
+    assert_eq!(buf.layout(wrapper), (12, 4));
+    assert_eq!(buf.bytes(off_flag), 0);
+    assert_eq!(buf.bytes(off_x), 4);
+    assert_eq!(buf.bytes(off_tag), 8);
+    assert_eq!(buf.layout(union), (8, 4));
+
+    buf.eval(&exprs, wrapper_range, |s| (s == t_sym).then_some((1, 1)))
+        .unwrap();
+    assert_eq!(buf.layout(wrapper), (8, 4));
+    assert_eq!(buf.bytes(off_flag), 0);
+    assert_eq!(buf.bytes(off_x), 1);
+    assert_eq!(buf.bytes(off_tag), 4);
+    assert_eq!(buf.layout(union), (5, 1));
+
+    assert_eq!(buf.eval(&exprs, wrapper_range, |_| None), Err(t_sym));
+
+    let pair_start = exprs.exprs.next_idx();
+    let t2 = exprs.sym_layout(t_sym);
+    let u2 = exprs.sym_layout(u_sym);
+    let (pair, _) = exprs.append(Layout::ZERO, t2);
+    let (pair, _) = exprs.append(pair, u2);
+    let pair = exprs.pad(pair);
+    let pair_range = Range {
+        start: pair_start,
+        end: exprs.exprs.next_idx(),
+    };
+
+    buf.eval(&exprs, pair_range, |s| match s {
+        s if s == t_sym => Some((1, 1)),
+        s if s == u_sym => Some((4, 4)),
+        _ => None,
+    })
+    .unwrap();
+    assert_eq!(buf.layout(pair), (8, 4));
 }
