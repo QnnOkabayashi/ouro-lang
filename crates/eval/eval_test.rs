@@ -1,6 +1,5 @@
 use eval::{Shape, ShapeKind, ShapeMember, Shapes};
 use index_vec::Delta;
-use layout::SymId;
 
 #[test]
 fn dense_struct_sizes() {
@@ -47,13 +46,4 @@ fn union_shapes() {
     assert_eq!(members[1].atom_off, Delta::ZERO);
     assert_eq!(members[0].shape, pair);
     assert_eq!(members[1].shape, big);
-}
-
-#[test]
-fn symbolic_shapes() {
-    let mut shapes = Shapes::default();
-    let t_sym = SymId::from_raw(0);
-    let t_shape = shapes.push_symbolic(t_sym);
-    assert_eq!(shapes.shapes[t_shape].atom_count, Delta::ONE);
-    assert_eq!(shapes.shapes[t_shape].kind, ShapeKind::Symbolic(t_sym));
 }

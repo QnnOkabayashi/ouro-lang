@@ -1,7 +1,6 @@
 use std::range::Range;
 
 use index_vec::{Delta, IndexVec};
-use layout::SymId;
 
 #[derive(Debug, Default)]
 pub struct Shapes {
@@ -14,13 +13,6 @@ impl Shapes {
         self.shapes.push(Shape {
             atom_count: Delta::ONE,
             kind: ShapeKind::Atom,
-        })
-    }
-
-    pub fn push_symbolic(&mut self, sym: SymId) -> ShapeId {
-        self.shapes.push(Shape {
-            atom_count: Delta::ONE,
-            kind: ShapeKind::Symbolic(sym),
         })
     }
 
@@ -69,7 +61,6 @@ pub struct Shape {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ShapeKind {
     Atom,
-    Symbolic(SymId),
     Product(Range<ShapeMemberId>),
     Union(Range<ShapeMemberId>),
 }
