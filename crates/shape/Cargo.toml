@@ -1,0 +1,15 @@
+[package]
+name = "shape"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "shape.rs"
+
+[[test]]
+name = "shape_test"
+path = "shape_test.rs"
+
+[dependencies]
+atom.workspace = true
+index_vec.workspace = true

@@ -9,7 +9,3 @@ path = "eval.rs"
 [[test]]
 name = "eval_test"
 path = "eval_test.rs"
-
-[dependencies]
-atom.workspace = true
-index_vec.workspace = true
