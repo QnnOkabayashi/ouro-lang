@@ -49,6 +49,44 @@ impl Values {
             member_off,
         })
     }
+
+    pub fn write_atom(&mut self, shapes: &Shapes, place_id: PlaceId, val: Atom) {
+        let value = self.places[place_id].value;
+        debug_assert_eq!(
+            shapes.shapes[value.shape].kind,
+            ShapeKind::Atom,
+            "write_atom requires an atom shape",
+        );
+        self.atoms[value.start] = val;
+    }
+
+    pub fn copy_place(&mut self, shapes: &Shapes, dst_id: PlaceId, src_id: PlaceId) {
+        if dst_id == src_id {
+            return;
+        }
+        let dst = self.places[dst_id].value;
+        let src = self.places[src_id].value;
+        let count = shapes.shapes[src.shape].atom_count;
+        debug_assert_eq!(
+            shapes.shapes[dst.shape].atom_count, count,
+            "copy_place requires matching atom counts",
+        );
+        self.atoms
+            .copy_within(src.start..src.start + count, dst.start);
+    }
+
+    pub fn place_atoms(&self, shapes: &Shapes, place_id: PlaceId) -> &[Atom] {
+        shapes.slice_atoms(&self.atoms, self.places[place_id].value)
+    }
+
+    pub fn place_atoms_mut(&mut self, shapes: &Shapes, place_id: PlaceId) -> &mut [Atom] {
+        shapes.slice_atoms_mut(&mut self.atoms, self.places[place_id].value)
+    }
+
+    pub fn read_atom(&self, shapes: &Shapes, place_id: PlaceId) -> Option<Atom> {
+        let value = self.places[place_id].value;
+        (shapes.shapes[value.shape].kind == ShapeKind::Atom).then(|| self.atoms[value.start])
+    }
 }
 
 index_vec::define_index_type! {

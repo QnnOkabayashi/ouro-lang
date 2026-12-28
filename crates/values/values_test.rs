@@ -1,3 +1,4 @@
+use atom::Atom;
 use index_vec::Delta;
 use shape::Shapes;
 use values::{Place, Values};
@@ -18,25 +19,41 @@ fn inlined_frame_reuses_union_slots_in_place() {
     let mut values = Values::default();
     let root = values.alloc_frame(&shapes, main_frame);
     assert_eq!(values.atoms.len(), 5);
+    assert!(
+        values
+            .place_atoms(&shapes, root)
+            .iter()
+            .all(|&a| a == Atom::Uninit)
+    );
 
+    let ret = values.project(&shapes, root, Delta::from_raw(0));
+    let a = values.project(&shapes, root, Delta::from_raw(1));
+    let b = values.project(&shapes, root, Delta::from_raw(2));
     let callee_slot = values.project(&shapes, root, Delta::from_raw(3));
 
     let call0 = values.project(&shapes, callee_slot, Delta::from_raw(0));
     let c0_x = values.project(&shapes, call0, Delta::from_raw(0));
     let c0_ret = values.project(&shapes, call0, Delta::from_raw(1));
-    let c0_x_atom = values.places[c0_x].value.start;
-    let c0_ret_atom = values.places[c0_ret].value.start;
+    values.write_atom(&shapes, c0_x, Atom::I32(10));
+    values.copy_place(&shapes, c0_ret, c0_x);
+    values.copy_place(&shapes, a, c0_ret);
     values.places.truncate(call0);
 
     let call1 = values.project(&shapes, callee_slot, Delta::from_raw(1));
     let c1_x = values.project(&shapes, call1, Delta::from_raw(0));
     let c1_ret = values.project(&shapes, call1, Delta::from_raw(1));
-    assert_eq!(values.places[c1_x].value.start, c0_x_atom);
-    assert_eq!(values.places[c1_ret].value.start, c0_ret_atom);
+    values.write_atom(&shapes, c1_x, Atom::I32(20));
+    values.copy_place(&shapes, c1_ret, c1_x);
+    values.copy_place(&shapes, b, c1_ret);
     values.places.truncate(call1);
+
+    values.copy_place(&shapes, ret, b);
 
     assert_eq!(values.atoms.len(), 5);
     assert_eq!(values.places.next_idx(), call0);
+    assert_eq!(values.read_atom(&shapes, a), Some(Atom::I32(10)));
+    assert_eq!(values.read_atom(&shapes, b), Some(Atom::I32(20)));
+    assert_eq!(values.read_atom(&shapes, ret), Some(Atom::I32(20)));
 
     values.free_frame(root);
     assert!(values.atoms.is_empty());
