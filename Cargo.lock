@@ -874,8 +874,11 @@ dependencies = [
 name = "sym"
 version = "0.0.0"
 dependencies = [
+ "atom",
  "index_vec",
  "layout",
+ "shape",
+ "values",
 ]
 
 [[package]]

@@ -23,6 +23,7 @@ span = { path = "crates/span" }
 token_sum_tree = { path = "crates/token_sum_tree" }
 tokenize = { path = "crates/tokenize" }
 tokenize_types = { path = "crates/tokenize_types" }
+values = { path = "crates/values" }
 
 [profile.dev.package.insta]
 opt-level = 3
