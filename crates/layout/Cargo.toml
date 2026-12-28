@@ -1,0 +1,14 @@
+[package]
+name = "layout"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "layout.rs"
+
+[[test]]
+name = "layout_test"
+path = "layout_test.rs"
+
+[dependencies]
+index_vec.workspace = true
