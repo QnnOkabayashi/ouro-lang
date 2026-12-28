@@ -1,0 +1,5 @@
+---
+source: crates/tokenize/tokenize_test.rs
+expression: "pprint_tokenize(\"0b_0\")"
+---
+IntLit 0..4

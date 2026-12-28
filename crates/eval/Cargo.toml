@@ -1,0 +1,14 @@
+[package]
+name = "eval"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "eval.rs"
+
+[[test]]
+name = "eval_test"
+path = "eval_test.rs"
+
+[dependencies]
+index_vec.workspace = true

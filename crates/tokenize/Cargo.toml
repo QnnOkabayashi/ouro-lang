@@ -1,0 +1,20 @@
+[package]
+name = "tokenize"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "tokenize.rs"
+
+[[test]]
+name = "tokenize_test"
+path = "tokenize_test.rs"
+
+[dependencies]
+index_vec.workspace = true
+span.workspace = true
+tokenize_types.workspace = true
+logos = "0.16.1"
+
+[dev-dependencies]
+insta.workspace = true

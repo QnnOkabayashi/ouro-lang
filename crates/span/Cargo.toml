@@ -1,0 +1,10 @@
+[package]
+name = "span"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "span.rs"
+
+[dependencies]
+index_vec.workspace = true

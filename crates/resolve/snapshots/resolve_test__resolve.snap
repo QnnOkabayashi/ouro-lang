@@ -1,0 +1,42 @@
+---
+source: crates/resolve/resolve_test.rs
+expression: "case!\n{\n    fn foo(a: i32, b: i32) { let c = add(a * a, b); c } fn add(a: i32, b: i32)\n    { a + b + c }\n}"
+---
+0 FileBegin
+1 Fn "fn"
+2 FnIdent "foo"
+3 FnParams "("
+4 Ident "i32" -> Unresolved { scope_start: NodeId(3), depth: 0 }
+5 FnParamIdent "a"
+6 Ident "i32" -> Unresolved { scope_start: NodeId(5), depth: 1 }
+7 FnParamIdent "b"
+8 FnParamsEnd ")"
+9 FnBodyBegin "{"
+10 Let "let"
+11 LetEq "="
+12 Ident "add" -> Item { def_node: NodeId(23), item: ItemId(1) }
+13 Call "("
+14 Ident "a" -> Local { def_node: NodeId(5), de_bruijn: 1 }
+15 Ident "a" -> Local { def_node: NodeId(5), de_bruijn: 1 }
+16 Mul "*"
+17 Ident "b" -> Local { def_node: NodeId(7), de_bruijn: 0 }
+18 CallEnd ")"
+19 LetIdent "c"
+20 Ident "c" -> Local { def_node: NodeId(19), de_bruijn: 0 }
+21 FnBodyEnd "}"
+22 Fn "fn"
+23 FnIdent "add"
+24 FnParams "("
+25 Ident "i32" -> Unresolved { scope_start: NodeId(24), depth: 0 }
+26 FnParamIdent "a"
+27 Ident "i32" -> Unresolved { scope_start: NodeId(26), depth: 1 }
+28 FnParamIdent "b"
+29 FnParamsEnd ")"
+30 FnBodyBegin "{"
+31 Ident "a" -> Local { def_node: NodeId(26), de_bruijn: 1 }
+32 Ident "b" -> Local { def_node: NodeId(28), de_bruijn: 0 }
+33 Add "+"
+34 Ident "c" -> Unresolved { scope_start: NodeId(28), depth: 2 }
+35 Add "+"
+36 FnBodyEnd "}"
+37 FileEnd

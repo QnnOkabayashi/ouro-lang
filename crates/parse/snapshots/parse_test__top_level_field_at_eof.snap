@@ -1,0 +1,8 @@
+---
+source: crates/parse/parse_test.rs
+expression: "case! { x: i32 }"
+---
+FileBegin
+Ident "i32" 3..6
+StructFieldIdent "x" 0..1
+FileEnd

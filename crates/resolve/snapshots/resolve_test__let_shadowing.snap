@@ -1,0 +1,31 @@
+---
+source: crates/resolve/resolve_test.rs
+expression: "case! { fn f(x: i32) { let x = x + 1; let x = { let a = 1; x }; x } }"
+---
+0 FileBegin
+1 Fn "fn"
+2 FnIdent "f"
+3 FnParams "("
+4 Ident "i32" -> Unresolved { scope_start: NodeId(3), depth: 0 }
+5 FnParamIdent "x"
+6 FnParamsEnd ")"
+7 FnBodyBegin "{"
+8 Let "let"
+9 LetEq "="
+10 Ident "x" -> Local { def_node: NodeId(5), de_bruijn: 0 }
+11 IntLit "1"
+12 Add "+"
+13 LetIdent "x"
+14 Let "let"
+15 LetEq "="
+16 Block "{"
+17 Let "let"
+18 LetEq "="
+19 IntLit "1"
+20 LetIdent "a"
+21 Ident "x" -> Local { def_node: NodeId(13), de_bruijn: 1 }
+22 BlockEnd "}"
+23 LetIdent "x"
+24 Ident "x" -> Local { def_node: NodeId(23), de_bruijn: 0 }
+25 FnBodyEnd "}"
+26 FileEnd

@@ -1,0 +1,12 @@
+---
+source: crates/tokenize/tokenize_test.rs
+expression: "pprint_tokenize(r\"\n        \\\\Hello, world!\n        \\\\123 123\\\\\n        \")"
+---
+Newline 0..1 
+Whitespace 1..9 
+RawStrLit 9..24 
+Newline 24..25 
+Whitespace 25..33 
+RawStrLit 33..44 
+Newline 44..45 
+Whitespace 45..53

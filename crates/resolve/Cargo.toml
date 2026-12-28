@@ -1,0 +1,21 @@
+[package]
+name = "resolve"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "resolve.rs"
+
+[[test]]
+name = "resolve_test"
+path = "resolve_test.rs"
+
+[dependencies]
+index_vec.workspace = true
+tokenize_types.workspace = true
+parse_types.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+tokenize.workspace = true
+parse.workspace = true

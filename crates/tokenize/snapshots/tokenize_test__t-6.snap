@@ -1,0 +1,6 @@
+---
+source: crates/tokenize/tokenize_test.rs
+expression: "pprint_tokenize(\"123😎\")"
+---
+IntLit 0..3 
+Unrecognized 3..7

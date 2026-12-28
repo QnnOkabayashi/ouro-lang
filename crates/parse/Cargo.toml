@@ -1,0 +1,20 @@
+[package]
+name = "parse"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "parse.rs"
+
+[[test]]
+name = "parse_test"
+path = "parse_test.rs"
+
+[dependencies]
+index_vec.workspace = true
+tokenize_types.workspace = true
+parse_types.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+tokenize.workspace = true

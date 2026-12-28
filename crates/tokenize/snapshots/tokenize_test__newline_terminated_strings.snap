@@ -1,0 +1,5 @@
+---
+source: crates/tokenize/tokenize_test.rs
+expression: "pprint_tokenize(r\"\\\\Hello, world!\")"
+---
+RawStrLit 0..15

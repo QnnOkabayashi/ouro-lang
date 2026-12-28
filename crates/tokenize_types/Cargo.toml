@@ -1,0 +1,11 @@
+[package]
+name = "tokenize_types"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "tokenize_types.rs"
+
+[dependencies]
+index_vec.workspace = true
+span.workspace = true

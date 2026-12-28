@@ -143,6 +143,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "eval"
+version = "0.0.0"
+dependencies = [
+ "index_vec",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -355,6 +362,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "index_vec"
+version = "0.0.0"
+
+[[package]]
 name = "insta"
 version = "1.46.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -371,6 +382,26 @@ name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
+
+[[package]]
+name = "language_server"
+version = "0.0.0"
+dependencies = [
+ "async-lsp",
+ "index_vec",
+ "lsp-types",
+ "parse",
+ "parse_types",
+ "resolve",
+ "span",
+ "token_sum_tree",
+ "tokenize",
+ "tokenize_types",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+]
 
 [[package]]
 name = "lazy_static"
@@ -484,105 +515,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "42f5e15c9953c5e4ccceeb2e7382a716482c34515315f7b03532b8b4e8393d2d"
 
 [[package]]
-name = "ouro_eval"
+name = "parse"
 version = "0.0.0"
 dependencies = [
- "ouro_index_vec",
-]
-
-[[package]]
-name = "ouro_index_vec"
-version = "0.0.0"
-
-[[package]]
-name = "ouro_language_server"
-version = "0.0.0"
-dependencies = [
- "async-lsp",
- "lsp-types",
- "ouro_index_vec",
- "ouro_parse",
- "ouro_parse_types",
- "ouro_resolve",
- "ouro_span",
- "ouro_token_sum_tree",
- "ouro_tokenize",
- "ouro_tokenize_types",
- "tokio",
- "tower",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "ouro_parse"
-version = "0.0.0"
-dependencies = [
+ "index_vec",
  "insta",
- "ouro_index_vec",
- "ouro_parse_types",
- "ouro_tokenize",
- "ouro_tokenize_types",
+ "parse_types",
+ "tokenize",
+ "tokenize_types",
 ]
 
 [[package]]
-name = "ouro_parse_types"
+name = "parse_types"
 version = "0.0.0"
 dependencies = [
+ "index_vec",
  "insta",
- "ouro_index_vec",
- "ouro_span",
- "ouro_tokenize_types",
-]
-
-[[package]]
-name = "ouro_resolve"
-version = "0.0.0"
-dependencies = [
- "insta",
- "ouro_index_vec",
- "ouro_parse",
- "ouro_parse_types",
- "ouro_tokenize",
- "ouro_tokenize_types",
-]
-
-[[package]]
-name = "ouro_span"
-version = "0.0.0"
-dependencies = [
- "ouro_index_vec",
-]
-
-[[package]]
-name = "ouro_token_sum_tree"
-version = "0.0.0"
-dependencies = [
- "arrayvec",
- "ouro_index_vec",
- "ouro_span",
- "ouro_tokenize",
- "ouro_tokenize_types",
- "zed-sum-tree",
-]
-
-[[package]]
-name = "ouro_tokenize"
-version = "0.0.0"
-dependencies = [
- "insta",
- "logos",
- "ouro_index_vec",
- "ouro_span",
- "ouro_tokenize_types",
-]
-
-[[package]]
-name = "ouro_tokenize_types"
-version = "0.0.0"
-dependencies = [
- "ouro_index_vec",
- "ouro_span",
+ "span",
+ "tokenize_types",
 ]
 
 [[package]]
@@ -666,6 +616,18 @@ name = "regex-syntax"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a96887878f22d7bad8a3b6dc5b7440e0ada9a245242924394987b21cf2210a4c"
+
+[[package]]
+name = "resolve"
+version = "0.0.0"
+dependencies = [
+ "index_vec",
+ "insta",
+ "parse",
+ "parse_types",
+ "tokenize",
+ "tokenize_types",
+]
 
 [[package]]
 name = "rustix"
@@ -794,6 +756,13 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "span"
+version = "0.0.0"
+dependencies = [
+ "index_vec",
 ]
 
 [[package]]
@@ -952,6 +921,37 @@ checksum = "c8323304221c2a851516f22236c5722a72eaa19749016521d6dff0824447d96d"
 dependencies = [
  "displaydoc",
  "zerovec",
+]
+
+[[package]]
+name = "token_sum_tree"
+version = "0.0.0"
+dependencies = [
+ "arrayvec",
+ "index_vec",
+ "span",
+ "tokenize",
+ "tokenize_types",
+ "zed-sum-tree",
+]
+
+[[package]]
+name = "tokenize"
+version = "0.0.0"
+dependencies = [
+ "index_vec",
+ "insta",
+ "logos",
+ "span",
+ "tokenize_types",
+]
+
+[[package]]
+name = "tokenize_types"
+version = "0.0.0"
+dependencies = [
+ "index_vec",
+ "span",
 ]
 
 [[package]]

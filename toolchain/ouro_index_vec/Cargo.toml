@@ -1,7 +1,0 @@
-[package]
-name = "ouro_index_vec"
-version.workspace = true
-edition.workspace = true
-
-[lib]
-path = "ouro_index_vec.rs"

@@ -1,0 +1,25 @@
+---
+source: crates/parse/parse_test.rs
+expression: "case! { fn f(k: bool) i32 { if k { 1 } else { 2 } } }"
+---
+FileBegin
+Fn "fn" 0..2
+FnIdent "f" 3..4
+FnParams "(" 4..5
+Ident "bool" 8..12
+FnParamIdent "k" 5..6
+FnParamsEnd ")" 12..13
+Ident "i32" 14..17
+FnBodyBegin "{" 18..19
+If "if" 20..22
+Ident "k" 23..24
+IfThen "{" 25..26
+IntLit "1" 27..28
+BlockEnd "}" 29..30
+Else "else" 31..35
+Block "{" 36..37
+IntLit "2" 38..39
+BlockEnd "}" 40..41
+IfEnd "}" 40..41
+FnBodyEnd "}" 42..43
+FileEnd

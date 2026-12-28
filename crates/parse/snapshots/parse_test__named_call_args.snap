@@ -1,0 +1,54 @@
+---
+source: crates/parse/parse_test.rs
+expression: "case!\n{\n    const A = get(b, 3, p: trivial); const B = Shape(kind: true, data: 5);\n    const C = Empty(); fn make(k: bool) Shape { Shape(kind: k, data: Box(5)) }\n}"
+---
+FileBegin
+Const "const" 0..5
+ConstIdent "A" 6..7
+ConstEq "=" 8..9
+Ident "get" 10..13
+Call "(" 13..14
+Ident "b" 14..15
+IntLit "3" 17..18
+Ident "trivial" 23..30
+CallArgIdent "p" 20..21
+CallEnd ")" 30..31
+ConstEnd ";" 31..32
+Const "const" 33..38
+ConstIdent "B" 39..40
+ConstEq "=" 41..42
+Ident "Shape" 43..48
+Call "(" 48..49
+Ident "true" 55..59
+CallArgIdent "kind" 49..53
+IntLit "5" 67..68
+CallArgIdent "data" 61..65
+CallEnd ")" 68..69
+ConstEnd ";" 69..70
+Const "const" 71..76
+ConstIdent "C" 77..78
+ConstEq "=" 79..80
+Ident "Empty" 81..86
+Call "(" 86..87
+CallEnd ")" 87..88
+ConstEnd ";" 88..89
+Fn "fn" 90..92
+FnIdent "make" 93..97
+FnParams "(" 97..98
+Ident "bool" 101..105
+FnParamIdent "k" 98..99
+FnParamsEnd ")" 105..106
+Ident "Shape" 107..112
+FnBodyBegin "{" 113..114
+Ident "Shape" 115..120
+Call "(" 120..121
+Ident "k" 127..128
+CallArgIdent "kind" 121..125
+Ident "Box" 136..139
+Call "(" 139..140
+IntLit "5" 140..141
+CallEnd ")" 141..142
+CallArgIdent "data" 130..134
+CallEnd ")" 142..143
+FnBodyEnd "}" 144..145
+FileEnd
