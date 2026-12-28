@@ -48,8 +48,8 @@ impl ByteExprs {
         Bytes::Expr(self.exprs.push(ByteExpr::AlignOf(sym)))
     }
 
-    pub fn sym_layout(&mut self, sym: SymId) -> Layout {
-        Layout {
+    pub fn sym_layout(&mut self, sym: SymId) -> ByteLayout {
+        ByteLayout {
             size: self.size_of(sym),
             align: self.align_of(sym),
         }
@@ -107,22 +107,22 @@ impl ByteExprs {
         }
     }
 
-    pub fn append(&mut self, base: Layout, field: Layout) -> (Layout, Bytes) {
+    pub fn append(&mut self, base: ByteLayout, field: ByteLayout) -> (ByteLayout, Bytes) {
         let offset = self.align_up(base.size, field.align);
         let size = self.add(offset, field.size);
         let align = self.max_align(base.align, field.align);
-        (Layout { size, align }, offset)
+        (ByteLayout { size, align }, offset)
     }
 
-    pub fn union(&mut self, a: Layout, b: Layout) -> Layout {
-        Layout {
+    pub fn union(&mut self, a: ByteLayout, b: ByteLayout) -> ByteLayout {
+        ByteLayout {
             size: self.max(a.size, b.size),
             align: self.max_align(a.align, b.align),
         }
     }
 
-    pub fn pad(&mut self, layout: Layout) -> Layout {
-        Layout {
+    pub fn pad(&mut self, layout: ByteLayout) -> ByteLayout {
+        ByteLayout {
             size: self.align_up(layout.size, layout.align),
             align: layout.align,
         }
@@ -170,7 +170,7 @@ impl EvalBuf {
         }
     }
 
-    pub fn layout(&self, layout: Layout) -> (u32, u32) {
+    pub fn layout(&self, layout: ByteLayout) -> (u32, u32) {
         (self.bytes(layout.size), self.bytes(layout.align))
     }
 
@@ -180,12 +180,12 @@ impl EvalBuf {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct Layout {
+pub struct ByteLayout {
     pub size: Bytes,
     pub align: Bytes,
 }
 
-impl Layout {
+impl ByteLayout {
     pub const ZERO: Self = Self::new(0, 1);
 
     pub const fn new(size: u32, align: u32) -> Self {

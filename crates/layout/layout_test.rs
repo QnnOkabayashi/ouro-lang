@@ -1,10 +1,10 @@
 use std::range::Range;
 
-use layout::{ByteExpr, ByteExprs, Bytes, EvalBuf, Layout, SymId};
+use layout::{ByteExpr, ByteExprs, ByteLayout, Bytes, EvalBuf, SymId};
 
 #[test]
 fn dense_struct_sizes() {
-    assert_eq!(size_of::<Layout>(), 16);
+    assert_eq!(size_of::<ByteLayout>(), 16);
     assert_eq!(size_of::<ByteExpr>(), 12);
     assert_eq!(size_of::<Bytes>(), 8);
 }
@@ -47,26 +47,26 @@ fn symbolic_exprs_canonicalize_and_clear() {
 #[test]
 fn layout_append_union_and_pad() {
     let mut exprs = ByteExprs::default();
-    let b = Layout::new(1, 1);
-    let i = Layout::new(4, 4);
+    let b = ByteLayout::new(1, 1);
+    let i = ByteLayout::new(4, 4);
 
-    let (l, off0) = exprs.append(Layout::ZERO, b);
+    let (l, off0) = exprs.append(ByteLayout::ZERO, b);
     let (l, off1) = exprs.append(l, i);
     assert_eq!(off0, Bytes::Const(0));
     assert_eq!(off1, Bytes::Const(4));
-    assert_eq!(exprs.pad(l), Layout::new(8, 4));
+    assert_eq!(exprs.pad(l), ByteLayout::new(8, 4));
 
-    let five_bytes = Layout::new(5, 1);
+    let five_bytes = ByteLayout::new(5, 1);
     let u = exprs.union(five_bytes, i);
-    assert_eq!(exprs.pad(u), Layout::new(8, 4));
+    assert_eq!(exprs.pad(u), ByteLayout::new(8, 4));
     assert!(exprs.exprs.is_empty());
 }
 
 #[test]
 fn symbolic_layouts_resolve_when_substituted() {
     let mut exprs = ByteExprs::default();
-    let b = Layout::new(1, 1);
-    let i = Layout::new(4, 4);
+    let b = ByteLayout::new(1, 1);
+    let i = ByteLayout::new(4, 4);
 
     let unrelated_sym = SymId::from_raw(99);
     let unrelated = exprs.sym_layout(unrelated_sym);
@@ -77,11 +77,11 @@ fn symbolic_layouts_resolve_when_substituted() {
 
     let start = exprs.exprs.next_idx();
     let t = exprs.sym_layout(t_sym);
-    let (l, off_flag) = exprs.append(Layout::ZERO, b);
+    let (l, off_flag) = exprs.append(ByteLayout::ZERO, b);
     let (l, off_x) = exprs.append(l, t);
     let (l, off_tag) = exprs.append(l, i);
     let wrapper = exprs.pad(l);
-    let five_bytes = Layout::new(5, 1);
+    let five_bytes = ByteLayout::new(5, 1);
     let union = exprs.union(t, five_bytes);
     let union = exprs.pad(union);
     let wrapper_range = Range {
@@ -118,7 +118,7 @@ fn symbolic_layouts_resolve_when_substituted() {
     let pair_start = exprs.exprs.next_idx();
     let t2 = exprs.sym_layout(t_sym);
     let u2 = exprs.sym_layout(u_sym);
-    let (pair, _) = exprs.append(Layout::ZERO, t2);
+    let (pair, _) = exprs.append(ByteLayout::ZERO, t2);
     let (pair, _) = exprs.append(pair, u2);
     let pair = exprs.pad(pair);
     let pair_range = Range {

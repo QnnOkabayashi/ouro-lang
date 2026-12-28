@@ -1,7 +1,7 @@
 use std::range::Range;
 
 use eval::{Shape, ShapeKind, ShapeMember, Shapes};
-use layout::{Bytes, EvalBuf, Layout, SymId};
+use layout::{ByteLayout, Bytes, EvalBuf, SymId};
 
 #[test]
 fn dense_struct_sizes() {
@@ -12,11 +12,11 @@ fn dense_struct_sizes() {
 #[test]
 fn product_shapes() {
     let mut shapes = Shapes::default();
-    let bool_shape = shapes.push_primitive(Layout::new(1, 1));
-    let i32_shape = shapes.push_primitive(Layout::new(4, 4));
+    let bool_shape = shapes.push_primitive(ByteLayout::new(1, 1));
+    let i32_shape = shapes.push_primitive(ByteLayout::new(4, 4));
 
     let pair = shapes.push_product(&[bool_shape, i32_shape]);
-    assert_eq!(shapes.shapes[pair].layout, Layout::new(8, 4));
+    assert_eq!(shapes.shapes[pair].layout, ByteLayout::new(8, 4));
     let ShapeKind::Product(fields) = shapes.shapes[pair].kind else {
         panic!("expected Product shape");
     };
@@ -27,20 +27,20 @@ fn product_shapes() {
     assert_eq!(members[1].shape, i32_shape);
 
     let big = shapes.push_product(&[bool_shape, bool_shape, bool_shape, bool_shape, bool_shape]);
-    assert_eq!(shapes.shapes[big].layout, Layout::new(5, 1));
+    assert_eq!(shapes.shapes[big].layout, ByteLayout::new(5, 1));
     assert!(shapes.byte_exprs.exprs.is_empty());
 }
 
 #[test]
 fn union_shapes() {
     let mut shapes = Shapes::default();
-    let bool_shape = shapes.push_primitive(Layout::new(1, 1));
-    let i32_shape = shapes.push_primitive(Layout::new(4, 4));
+    let bool_shape = shapes.push_primitive(ByteLayout::new(1, 1));
+    let i32_shape = shapes.push_primitive(ByteLayout::new(4, 4));
     let pair = shapes.push_product(&[bool_shape, i32_shape]);
     let big = shapes.push_product(&[bool_shape, bool_shape, bool_shape, bool_shape, bool_shape]);
 
     let callee_union = shapes.push_union(&[pair, big]);
-    assert_eq!(shapes.shapes[callee_union].layout, Layout::new(8, 4));
+    assert_eq!(shapes.shapes[callee_union].layout, ByteLayout::new(8, 4));
     let ShapeKind::Union(variants) = shapes.shapes[callee_union].kind else {
         panic!("expected Union shape");
     };
@@ -55,8 +55,8 @@ fn union_shapes() {
 #[test]
 fn symbolic_shapes_resolve_when_substituted() {
     let mut shapes = Shapes::default();
-    let bool_shape = shapes.push_primitive(Layout::new(1, 1));
-    let i32_shape = shapes.push_primitive(Layout::new(4, 4));
+    let bool_shape = shapes.push_primitive(ByteLayout::new(1, 1));
+    let i32_shape = shapes.push_primitive(ByteLayout::new(4, 4));
     let t_sym = SymId::from_raw(0);
     let expr_start = shapes.byte_exprs.exprs.next_idx();
     let t_shape = shapes.push_symbolic(t_sym);
@@ -70,7 +70,7 @@ fn symbolic_shapes_resolve_when_substituted() {
     let off_x = shapes.members[fields][1].byte_off;
     let off_tag = shapes.members[fields][2].byte_off;
 
-    let five_bytes = shapes.push_primitive(Layout::new(5, 1));
+    let five_bytes = shapes.push_primitive(ByteLayout::new(5, 1));
     let union = shapes.push_union(&[t_shape, five_bytes]);
     let union_layout = shapes.shapes[union].layout;
     let range = Range {

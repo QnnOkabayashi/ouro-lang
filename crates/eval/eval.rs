@@ -1,7 +1,7 @@
 use std::range::Range;
 
 use index_vec::IndexVec;
-use layout::{ByteExprs, Bytes, Layout, SymId};
+use layout::{ByteExprs, ByteLayout, Bytes, SymId};
 
 #[derive(Debug, Default)]
 pub struct Shapes {
@@ -11,7 +11,7 @@ pub struct Shapes {
 }
 
 impl Shapes {
-    pub fn push_primitive(&mut self, layout: Layout) -> ShapeId {
+    pub fn push_primitive(&mut self, layout: ByteLayout) -> ShapeId {
         self.shapes.push(Shape {
             layout,
             kind: ShapeKind::Primitive,
@@ -26,7 +26,7 @@ impl Shapes {
     }
 
     pub fn push_product(&mut self, fields: &[ShapeId]) -> ShapeId {
-        let mut layout = Layout::ZERO;
+        let mut layout = ByteLayout::ZERO;
         let members = self.members.extend(fields.iter().map(|&field| {
             let (next_layout, byte_off) = self.byte_exprs.append(layout, self.shapes[field].layout);
             layout = next_layout;
@@ -42,7 +42,7 @@ impl Shapes {
     }
 
     pub fn push_union(&mut self, variants: &[ShapeId]) -> ShapeId {
-        let mut layout = Layout::ZERO;
+        let mut layout = ByteLayout::ZERO;
         let members = self.members.extend(variants.iter().map(|&variant| {
             layout = self.byte_exprs.union(layout, self.shapes[variant].layout);
             ShapeMember {
@@ -63,7 +63,7 @@ index_vec::define_index_type! {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Shape {
-    pub layout: Layout,
+    pub layout: ByteLayout,
     pub kind: ShapeKind,
 }
 
