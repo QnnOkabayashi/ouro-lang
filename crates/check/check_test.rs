@@ -226,7 +226,7 @@ fn return_type_error_cases() {
     let empty_non_unit = check_source("fn bad() i32 {}");
     assert_eq!(
         empty_non_unit.items[ItemId::from_raw(0)],
-        CheckedItem::Unchecked
+        CheckedItem::Error
     );
     assert_type_mismatch(&empty_non_unit, &[Atom::Type(BuiltinType::I32)], &[]);
 
@@ -343,13 +343,121 @@ fn checks_fn_params_and_dependent_param_types() {
     assert_ne!(expected_atoms, actual_atoms);
 
     let bad_param_ty = check_source("fn bad(T: 5, x: T) i32 { x }");
-    assert_eq!(
-        bad_param_ty.items[ItemId::from_raw(0)],
-        CheckedItem::Unchecked
-    );
+    assert_eq!(bad_param_ty.items[ItemId::from_raw(0)], CheckedItem::Error);
     assert_type_mismatch(
         &bad_param_ty,
         &[Atom::Type(BuiltinType::Type)],
         &[Atom::Type(BuiltinType::I32)],
     );
+}
+
+#[test]
+fn rung1_id_checks_and_evaluates() {
+    let mut checked = check_source(
+        "
+        fn id(T: type, x: T) T { x }
+        fn main() i32 { id(i32, id(i32, 42)) }
+        fn flag() bool { id(bool, true) }
+        ",
+    );
+    assert!(checked.errors.is_empty(), "errors: {:?}", checked.errors);
+
+    let mut values = Values::default();
+    let atom = checked.program.shapes.push_atom();
+
+    let CheckedItem::Fn(main_sig) = checked.items[ItemId::from_raw(1)] else {
+        panic!("expected checked fn");
+    };
+    let out = eval_zero_arg(&checked.program, &mut values, main_sig.body, atom);
+    assert_eq!(values.read_i32(&checked.program.shapes, out), Some(42));
+    values.free_frame(out);
+
+    let CheckedItem::Fn(flag_sig) = checked.items[ItemId::from_raw(2)] else {
+        panic!("expected checked fn");
+    };
+    let out = eval_zero_arg(&checked.program, &mut values, flag_sig.body, atom);
+    assert_eq!(values.read_bool(&checked.program.shapes, out), Some(true));
+    values.free_frame(out);
+}
+
+#[test]
+fn rung1_id_rejects_mismatched_arg() {
+    let checked = check_source(
+        "
+        fn id(T: type, x: T) T { x }
+        fn bad() i32 { id(i32, true) }
+        ",
+    );
+    assert_type_mismatch(
+        &checked,
+        &[Atom::Type(BuiltinType::I32)],
+        &[Atom::Type(BuiltinType::Bool)],
+    );
+}
+
+#[test]
+fn rung1_polymorphic_forwarding_and_type_level_call() {
+    let mut checked = check_source(
+        "
+        fn id(T: type, x: T) T { x }
+        fn wrap(U: type, y: U) U { id(U, y) }
+        fn get_i32() type { i32 }
+        fn use_type_fn(n: get_i32()) get_i32() { n }
+        fn mid_body_type_arg() i32 { id(get_i32(), 42) }
+        ",
+    );
+    assert!(checked.errors.is_empty(), "errors: {:?}", checked.errors);
+
+    let mut values = Values::default();
+    let atom = checked.program.shapes.push_atom();
+    let CheckedItem::Fn(sig) = checked.items[ItemId::from_raw(4)] else {
+        panic!("expected checked fn");
+    };
+    let out = eval_zero_arg(&checked.program, &mut values, sig.body, atom);
+    assert_eq!(values.read_i32(&checked.program.shapes, out), Some(42));
+    values.free_frame(out);
+}
+
+#[test]
+fn rung1_unit_fn_and_call() {
+    let checked = check_source(
+        "
+        fn noop() {}
+        fn main() { noop() }
+        ",
+    );
+    assert!(checked.errors.is_empty(), "errors: {:?}", checked.errors);
+}
+
+#[test]
+fn call_error_cases() {
+    let arity = check_source("fn id(T: type, x: T) T { x } fn bad() i32 { id(i32) }");
+    assert_eq!(arity.errors.len(), 1);
+    assert!(matches!(
+        arity.errors[0],
+        CheckError::ArityMismatch {
+            expected: 2,
+            actual: 1,
+            ..
+        }
+    ));
+
+    let not_callable = check_source("fn id(T: type, x: T) T { x } fn bad() i32 { id(i32, 5()) }");
+    assert_eq!(not_callable.errors.len(), 1);
+    assert!(matches!(not_callable.errors[0], CheckError::NotCallable(_)));
+
+    let call_failed_fn = check_source("fn broken() i32 { true } fn caller() i32 { broken() }");
+    assert_type_mismatch(
+        &call_failed_fn,
+        &[Atom::Type(BuiltinType::I32)],
+        &[Atom::Type(BuiltinType::Bool)],
+    );
+
+    let item_as_arg =
+        check_source("fn id(T: type, x: T) T { x } fn other() {} fn bad() i32 { id(i32, other) }");
+    assert_eq!(item_as_arg.errors.len(), 1);
+    assert!(matches!(
+        item_as_arg.errors[0],
+        CheckError::ExpectedValue(_)
+    ));
 }

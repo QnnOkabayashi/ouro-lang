@@ -3,10 +3,10 @@ use std::slice::Iter;
 
 use atom::{Atom, BuiltinType};
 use eval::{Evaluator, FnId, FramePlaceId, Inst, Program};
-use index_vec::{Delta, IndexVec, RangeIter};
+use index_vec::{Delta, Idx, IndexVec, RangeIter};
 use parse_types::{Node, NodeId, NodeSource, Nodes};
 use resolve::{ItemId, Ref, RefTarget, Resolve};
-use shape::{ShapeId, ShapeMemberId, Value};
+use shape::{ShapeId, ShapeKind, ShapeMemberId, Value};
 use sym::{Frozen, FrozenAtomId, Syms};
 use tokenize_types::ByteSpans;
 use values::{PlaceId, Values};
@@ -117,7 +117,6 @@ const RET_MEMBER: Delta<ShapeMemberId> = Delta::ZERO;
 fn param_member(idx: usize) -> Delta<ShapeMemberId> {
     Delta::from_raw((idx + 1) as u32)
 }
-
 #[derive(Default)]
 struct FnBuilder {
     frame_fields: IndexVec<Delta<ShapeMemberId>, ShapeId>,
@@ -201,6 +200,7 @@ impl Check {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum CheckedItem {
     Unchecked,
+    Error,
     Fn(FnSig),
 }
 
@@ -223,16 +223,23 @@ pub enum CheckError {
     Unresolved(NodeId),
     ExpectedValue(NodeId),
     IntOverflow(NodeId),
+    ArityMismatch {
+        node: NodeId,
+        expected: u32,
+        actual: u32,
+    },
     TypeMismatch {
         node: NodeId,
         expected: ErrorType,
         actual: ErrorType,
     },
+    NotCallable(NodeId),
 }
 
 #[derive(Copy, Clone)]
 struct ValExpr {
     frame_place: Delta<FramePlaceId>,
+    val: PlaceId,
     ty: Frozen,
     node: NodeId,
 }
@@ -240,7 +247,14 @@ struct ValExpr {
 #[derive(Copy, Clone)]
 enum Expr {
     Val(ValExpr),
-    Item(NodeId),
+    Item { item: ItemId, node: NodeId },
+}
+
+#[derive(Copy, Clone)]
+struct PendingCall {
+    callee: ItemId,
+    node: NodeId,
+    arg_start: usize,
 }
 
 #[derive(Copy, Clone)]
@@ -249,16 +263,64 @@ struct Param {
     ty: Frozen,
 }
 
+#[derive(Default)]
+struct Eval {
+    values: Values,
+    syms: Syms,
+    evaluator: Evaluator,
+}
+
+impl Eval {
+    fn fn_ret_shape(program: &Program, fn_id: FnId) -> ShapeId {
+        let frame_shape = program.fns[fn_id].frame_shape;
+        let ShapeKind::Product(members) = program.shapes.shapes[frame_shape].kind else {
+            unreachable!("fn frame shape must be a product");
+        };
+        program.shapes.members[members][RET_MEMBER.to_usize()].shape
+    }
+
+    fn eval_fn(
+        &mut self,
+        program: &Program,
+        fn_id: FnId,
+        args: impl IntoIterator<Item = PlaceId>,
+    ) -> PlaceId {
+        let ret_shape = Self::fn_ret_shape(program, fn_id);
+        let out_place = self.values.alloc_frame(&program.shapes, ret_shape);
+        let frame_shape = program.fns[fn_id].frame_shape;
+        let frame = self.values.alloc_frame(&program.shapes, frame_shape);
+        for (i, arg) in args.into_iter().enumerate() {
+            let slot = self.values.project(&program.shapes, frame, param_member(i));
+            self.values.copy_place(&program.shapes, slot, arg);
+        }
+        self.evaluator
+            .eval(program, &mut self.values, fn_id, frame, out_place);
+        self.values.free_frame(frame);
+        out_place
+    }
+
+    fn eval_frozen(
+        &mut self,
+        program: &Program,
+        fn_id: FnId,
+        args: impl IntoIterator<Item = PlaceId>,
+    ) -> Frozen {
+        let out_place = self.eval_fn(program, fn_id, args);
+        let frozen = self.syms.freeze(&program.shapes, &self.values, out_place);
+        self.values.free_frame(out_place);
+        frozen
+    }
+}
+
 struct Checker<'a> {
     nodes: &'a Nodes,
     source: NodeSource<'a>,
     resolve: &'a Resolve,
-    values: Values,
-    syms: Syms,
-    evaluator: Evaluator,
+    eval: Eval,
     builder: FnBuilder,
     params: Vec<Param>,
     exprs: Vec<Expr>,
+    calls: Vec<PendingCall>,
     atom_shape: ShapeId,
     unit_shape: ShapeId,
     type_ty: Frozen,
@@ -271,32 +333,9 @@ struct Checker<'a> {
 
 impl<'a> Checker<'a> {
     fn reset_builder(&mut self) {
-        let places = &self.values.places;
+        let places = &self.eval.values.places;
         self.builder
             .reset(self.params.iter().map(|p| places[p.val].value.shape));
-    }
-
-    fn eval_frozen(&mut self, fn_id: FnId, ret_shape: ShapeId) -> Frozen {
-        let out_place = self.values.alloc_frame(&self.out.program.shapes, ret_shape);
-        let frame_shape = self.out.program.fns[fn_id].frame_shape;
-        let frame = self
-            .values
-            .alloc_frame(&self.out.program.shapes, frame_shape);
-        for (i, param) in self.params.iter().enumerate() {
-            let slot = self
-                .values
-                .project(&self.out.program.shapes, frame, param_member(i));
-            self.values
-                .copy_place(&self.out.program.shapes, slot, param.val);
-        }
-        self.evaluator
-            .eval(&self.out.program, &mut self.values, fn_id, frame, out_place);
-        self.values.free_frame(frame);
-        let frozen = self
-            .syms
-            .freeze(&self.out.program.shapes, &self.values, out_place);
-        self.values.free_frame(out_place);
-        frozen
     }
 
     fn shape_for_type(&self, ty: Frozen) -> ShapeId {
@@ -310,11 +349,15 @@ impl<'a> Checker<'a> {
         self.out
             .program
             .shapes
-            .extend_atoms(&self.syms.frozen, &mut self.out.error_atoms, ty)
+            .extend_atoms(&self.eval.syms.frozen, &mut self.out.error_atoms, ty)
     }
 
     fn expect_type(&mut self, node: NodeId, expected: Frozen, actual: Frozen) -> Option<()> {
-        if self.syms.eq(&self.out.program.shapes, actual, expected) {
+        if self
+            .eval
+            .syms
+            .eq(&self.out.program.shapes, actual, expected)
+        {
             return Some(());
         }
         let expected = self.save_error_type(expected);
@@ -333,7 +376,7 @@ impl<'a> Checker<'a> {
                 self.expect_type(val.node, expected, val.ty)?;
                 Some(val)
             }
-            Expr::Item(node) => {
+            Expr::Item { node, .. } => {
                 self.out.errors.push(CheckError::ExpectedValue(node));
                 None
             }
@@ -341,9 +384,17 @@ impl<'a> Checker<'a> {
     }
 
     fn push_atom(&mut self, node: NodeId, atom: Atom, ty: Frozen) {
+        let val = self
+            .eval
+            .values
+            .alloc_frame(&self.out.program.shapes, self.atom_shape);
+        self.eval
+            .values
+            .write_atom(&self.out.program.shapes, val, atom);
         let frame_place = self.builder.emit_atom(self.atom_shape, atom);
         self.exprs.push(Expr::Val(ValExpr {
             frame_place,
+            val,
             ty,
             node,
         }));
@@ -356,11 +407,12 @@ impl<'a> Checker<'a> {
                 let param = self.params[idx];
                 self.exprs.push(Expr::Val(ValExpr {
                     frame_place: self.builder.param_place(idx),
+                    val: param.val,
                     ty: param.ty,
                     node,
                 }));
             }
-            RefTarget::Item { .. } => self.exprs.push(Expr::Item(node)),
+            RefTarget::Item { item, .. } => self.exprs.push(Expr::Item { item, node }),
             RefTarget::Unresolved { .. } => {
                 let (atom, ty) = match self.source.text(node) {
                     "type" => (Atom::Type(BuiltinType::Type), self.type_ty),
@@ -379,12 +431,85 @@ impl<'a> Checker<'a> {
         Some(())
     }
 
+    fn check_call_end(&mut self) -> Option<()> {
+        let call = self.calls.pop()?;
+        let sig = match self.out.items[call.callee] {
+            CheckedItem::Fn(sig) => sig,
+            CheckedItem::Error => return None,
+            CheckedItem::Unchecked => {
+                self.out.errors.push(CheckError::NotCallable(call.node));
+                return None;
+            }
+        };
+
+        let arg_count = (self.exprs.len() - call.arg_start) as u32;
+        let expected_count = (sig.param_tys.end - sig.param_tys.start).raw();
+        if arg_count != expected_count {
+            self.out.errors.push(CheckError::ArityMismatch {
+                node: call.node,
+                expected: expected_count,
+                actual: arg_count,
+            });
+            return None;
+        }
+
+        let arg_val = |e: &Expr| match *e {
+            Expr::Val(v) => v.val,
+            _ => unreachable!("checked call args must be values"),
+        };
+        for i in 0..arg_count {
+            let expr = self.exprs[call.arg_start + i as usize];
+            let param_ty_fn = sig.param_tys.start + Delta::from_raw(i);
+            let expected = self.eval.eval_frozen(
+                &self.out.program,
+                param_ty_fn,
+                self.exprs[call.arg_start..call.arg_start + i as usize]
+                    .iter()
+                    .map(arg_val),
+            );
+            self.expect_val(expr, expected)?;
+        }
+
+        let call_ty = self.eval.eval_frozen(
+            &self.out.program,
+            sig.ret_ty,
+            self.exprs[call.arg_start..].iter().map(arg_val),
+        );
+        let val = self.eval.eval_fn(
+            &self.out.program,
+            sig.body,
+            self.exprs[call.arg_start..].iter().map(arg_val),
+        );
+        self.exprs.truncate(call.arg_start);
+        let frame_place = if self.eval.values.places[val].value.shape == self.unit_shape {
+            self.builder.alloc_place(self.unit_shape)
+        } else {
+            match self
+                .eval
+                .values
+                .read_atom(&self.out.program.shapes, val)
+                .expect("expected atom or unit shape")
+            {
+                Atom::Sym(sym) => self.builder.param_place(sym.index()),
+                atom => self.builder.emit_atom(self.atom_shape, atom),
+            }
+        };
+        self.exprs.push(Expr::Val(ValExpr {
+            frame_place,
+            val,
+            ty: call_ty,
+            node: call.node,
+        }));
+        Some(())
+    }
+
     fn check_fn_inner(&mut self, item: ItemId) -> Option<FnSig> {
         let item_data = self.resolve.items[item];
         let mut refs = self.resolve.refs[item_data.refs].iter();
 
         self.params.clear();
         self.exprs.clear();
+        self.calls.clear();
         self.reset_builder();
 
         let param_tys_start = self.out.program.fns.next_idx();
@@ -413,13 +538,19 @@ impl<'a> Checker<'a> {
                         Some(ty_expr.frame_place),
                         &mut self.out.program,
                     );
-                    let param_ty = self.eval_frozen(fn_id, self.atom_shape);
+                    let param_ty = self.eval.eval_frozen(
+                        &self.out.program,
+                        fn_id,
+                        self.params.iter().map(|p| p.val),
+                    );
 
                     let p = self
+                        .eval
                         .values
                         .alloc_frame(&self.out.program.shapes, self.atom_shape);
-                    self.syms
-                        .write_var(&self.out.program.shapes, &mut self.values, p);
+                    self.eval
+                        .syms
+                        .write_var(&self.out.program.shapes, &mut self.eval.values, p);
                     self.params.push(Param {
                         val: p,
                         ty: param_ty,
@@ -439,9 +570,28 @@ impl<'a> Checker<'a> {
                         .builder
                         .finish(ret_shape, ret_src, &mut self.out.program);
                     ret_ty_fn = Some(fn_id);
-                    ret_ty_frozen = self.eval_frozen(fn_id, ret_shape);
+                    ret_ty_frozen = self.eval.eval_frozen(
+                        &self.out.program,
+                        fn_id,
+                        self.params.iter().map(|p| p.val),
+                    );
                     self.reset_builder();
                 }
+                Node::Call => {
+                    let (callee, call_node) = match self.exprs.pop()? {
+                        Expr::Item { item, node } => (item, node),
+                        Expr::Val(v) => {
+                            self.out.errors.push(CheckError::NotCallable(v.node));
+                            return None;
+                        }
+                    };
+                    self.calls.push(PendingCall {
+                        callee,
+                        node: call_node,
+                        arg_start: self.exprs.len(),
+                    });
+                }
+                Node::CallEnd => self.check_call_end()?,
                 Node::FnBodyEnd => {
                     let body_src = match self.exprs.pop() {
                         Some(expr) => Some(self.expect_val(expr, ret_ty_frozen)?.frame_place),
@@ -468,13 +618,14 @@ impl<'a> Checker<'a> {
     }
 
     fn check_fn(&mut self, item: ItemId) {
-        if let Some(sig) = self.check_fn_inner(item) {
-            self.out.items[item] = CheckedItem::Fn(sig);
-        }
-        self.values.places.clear();
-        self.values.atoms.clear();
-        self.syms.syms.clear();
-        self.syms.frozen.truncate(self.frozen_mark);
+        self.out.items[item] = match self.check_fn_inner(item) {
+            Some(sig) => CheckedItem::Fn(sig),
+            None => CheckedItem::Error,
+        };
+        self.eval.values.places.clear();
+        self.eval.values.atoms.clear();
+        self.eval.syms.syms.clear();
+        self.eval.syms.frozen.truncate(self.frozen_mark);
     }
 }
 
@@ -506,12 +657,15 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
         nodes,
         source: nodes.source(spans, source),
         resolve,
-        values: Values::default(),
-        syms,
-        evaluator: Evaluator::default(),
+        eval: Eval {
+            values: Values::default(),
+            syms,
+            evaluator: Evaluator::default(),
+        },
         builder: FnBuilder::default(),
         params: Vec::new(),
         exprs: Vec::new(),
+        calls: Vec::new(),
         atom_shape,
         unit_shape,
         type_ty,
