@@ -1,10 +1,25 @@
 use atom::{Atom, BuiltinType};
 use check::{Check, CheckError, CheckedItem, FnSig, TopoOrder, check, topo_sort};
-use eval::Evaluator;
+use eval::{Evaluator, FnId, Program};
 use parse::parse;
 use resolve::{ItemId, resolve};
+use shape::ShapeId;
 use tokenize::tokenize;
-use values::Values;
+use values::{PlaceId, Values};
+
+fn eval_zero_arg(
+    program: &Program,
+    values: &mut Values,
+    fn_id: FnId,
+    out_shape: ShapeId,
+) -> PlaceId {
+    let mut evaluator = Evaluator::default();
+    let out = values.alloc_frame(&program.shapes, out_shape);
+    let root = values.alloc_frame(&program.shapes, program.fns[fn_id].frame_shape);
+    evaluator.eval(program, values, fn_id, root, out);
+    values.free_frame(root);
+    out
+}
 
 fn sort_source(input: &str) -> TopoOrder {
     let tokens = tokenize(input);
@@ -141,6 +156,71 @@ fn assert_type_mismatch(checked: &Check, expected_atoms: &[Atom], actual_atoms: 
 }
 
 #[test]
+fn checks_and_evaluates_zero_arg_fns() {
+    let mut checked = check_source(
+        "
+        fn answer() i32 { 42 }
+        fn flag() bool { true }
+        fn off() bool { false }
+        fn int_ty() type { i32 }
+        ",
+    );
+    assert!(checked.errors.is_empty(), "errors: {:?}", checked.errors);
+
+    let mut values = Values::default();
+    let atom = checked.program.shapes.push_atom();
+
+    let CheckedItem::Fn(answer_sig) = checked.items[ItemId::from_raw(0)] else {
+        panic!("expected checked fn");
+    };
+    let out = eval_zero_arg(&checked.program, &mut values, answer_sig.ret_ty, atom);
+    assert_eq!(
+        values.read_builtin_type(&checked.program.shapes, out),
+        Some(BuiltinType::I32)
+    );
+    values.free_frame(out);
+    let out = eval_zero_arg(&checked.program, &mut values, answer_sig.body, atom);
+    assert_eq!(values.read_i32(&checked.program.shapes, out), Some(42));
+    values.free_frame(out);
+
+    let CheckedItem::Fn(flag_sig) = checked.items[ItemId::from_raw(1)] else {
+        panic!("expected checked fn");
+    };
+    let out = eval_zero_arg(&checked.program, &mut values, flag_sig.ret_ty, atom);
+    assert_eq!(
+        values.read_builtin_type(&checked.program.shapes, out),
+        Some(BuiltinType::Bool)
+    );
+    values.free_frame(out);
+    let out = eval_zero_arg(&checked.program, &mut values, flag_sig.body, atom);
+    assert_eq!(values.read_bool(&checked.program.shapes, out), Some(true));
+    values.free_frame(out);
+
+    let CheckedItem::Fn(off_sig) = checked.items[ItemId::from_raw(2)] else {
+        panic!("expected checked fn");
+    };
+    let out = eval_zero_arg(&checked.program, &mut values, off_sig.body, atom);
+    assert_eq!(values.read_bool(&checked.program.shapes, out), Some(false));
+    values.free_frame(out);
+
+    let CheckedItem::Fn(int_ty_sig) = checked.items[ItemId::from_raw(3)] else {
+        panic!("expected checked fn");
+    };
+    let out = eval_zero_arg(&checked.program, &mut values, int_ty_sig.ret_ty, atom);
+    assert_eq!(
+        values.read_builtin_type(&checked.program.shapes, out),
+        Some(BuiltinType::Type)
+    );
+    values.free_frame(out);
+    let out = eval_zero_arg(&checked.program, &mut values, int_ty_sig.body, atom);
+    assert_eq!(
+        values.read_builtin_type(&checked.program.shapes, out),
+        Some(BuiltinType::I32)
+    );
+    values.free_frame(out);
+}
+
+#[test]
 fn return_type_error_cases() {
     let empty_non_unit = check_source("fn bad() i32 {}");
     assert_eq!(
@@ -167,6 +247,48 @@ fn return_type_error_cases() {
     assert_eq!(item_in_ret.errors.len(), 1);
     assert!(matches!(
         item_in_ret.errors[0],
+        CheckError::ExpectedValue(_)
+    ));
+}
+
+#[test]
+fn body_error_cases() {
+    let body_mismatch = check_source("fn bad() i32 { true }");
+    assert_type_mismatch(
+        &body_mismatch,
+        &[Atom::Type(BuiltinType::I32)],
+        &[Atom::Type(BuiltinType::Bool)],
+    );
+
+    let unit_with_value = check_source("fn bad() { 42 }");
+    assert_type_mismatch(&unit_with_value, &[], &[Atom::Type(BuiltinType::I32)]);
+
+    let unresolved = check_source("fn bad() i32 { nope }");
+    assert_eq!(unresolved.errors.len(), 1);
+    assert!(matches!(unresolved.errors[0], CheckError::Unresolved(_)));
+
+    let overflow = check_source("fn bad() i32 { 2147483648 }");
+    assert_eq!(overflow.errors.len(), 1);
+    assert!(matches!(overflow.errors[0], CheckError::IntOverflow(_)));
+
+    let non_type_ret_with_body = check_source("fn bad() 42 { 1 }");
+    assert_type_mismatch(
+        &non_type_ret_with_body,
+        &[Atom::Type(BuiltinType::Type)],
+        &[Atom::Type(BuiltinType::I32)],
+    );
+
+    let unresolved_ret_with_body = check_source("fn bad() nope { 1 }");
+    assert_eq!(unresolved_ret_with_body.errors.len(), 1);
+    assert!(matches!(
+        unresolved_ret_with_body.errors[0],
+        CheckError::Unresolved(_)
+    ));
+
+    let item_in_body = check_source("fn other() {} fn bad() i32 { other }");
+    assert_eq!(item_in_body.errors.len(), 1);
+    assert!(matches!(
+        item_in_body.errors[0],
         CheckError::ExpectedValue(_)
     ));
 }

@@ -205,6 +205,7 @@ pub enum CheckError {
     Cycle(ItemId),
     Unresolved(NodeId),
     ExpectedValue(NodeId),
+    IntOverflow(NodeId),
     TypeMismatch {
         node: NodeId,
         expected: ErrorType,
@@ -238,6 +239,7 @@ struct Checker<'a> {
     unit_shape: ShapeId,
     type_ty: Frozen,
     bool_ty: Frozen,
+    i32_ty: Frozen,
     unit_ty: Frozen,
     frozen_mark: FrozenAtomId,
     out: Check,
@@ -258,6 +260,14 @@ impl<'a> Checker<'a> {
             .freeze(&self.out.program.shapes, &self.values, out_place);
         self.values.free_frame(out_place);
         frozen
+    }
+
+    fn shape_for_type(&self, ty: Frozen) -> ShapeId {
+        if ty.shape == self.unit_shape {
+            self.unit_shape
+        } else {
+            self.atom_shape
+        }
     }
 
     fn save_error_type(&mut self, ty: Frozen) -> ErrorType {
@@ -341,6 +351,13 @@ impl<'a> Checker<'a> {
                     let r = refs.next().expect("ident must align with resolve refs");
                     self.check_ident(node, r.target)?;
                 }
+                Node::IntLit => match self.source.text(node).parse() {
+                    Ok(n) => self.push_atom(node, Atom::I32(n), self.i32_ty),
+                    Err(_) => {
+                        self.out.errors.push(CheckError::IntOverflow(node));
+                        return None;
+                    }
+                },
                 Node::FnBodyBegin => {
                     let (ret_shape, ret_src) = match self.exprs.pop() {
                         Some(expr) => {
@@ -358,10 +375,17 @@ impl<'a> Checker<'a> {
                     self.builder.reset();
                 }
                 Node::FnBodyEnd => {
-                    self.expect_type(node, ret_ty_frozen, self.unit_ty)?;
+                    let body_src = match self.exprs.pop() {
+                        Some(expr) => Some(self.expect_val(expr, ret_ty_frozen)?.frame_place),
+                        None => {
+                            self.expect_type(node, ret_ty_frozen, self.unit_ty)?;
+                            None
+                        }
+                    };
+                    let body_shape = self.shape_for_type(ret_ty_frozen);
                     let body_fn = self
                         .builder
-                        .finish(self.unit_shape, None, &mut self.out.program);
+                        .finish(body_shape, body_src, &mut self.out.program);
                     return Some(FnSig {
                         ret_ty: ret_ty_fn.expect("ret_ty built at FnBodyBegin"),
                         body: body_fn,
@@ -395,6 +419,10 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
         shape: atom_shape,
         start: syms.frozen.push(Atom::Type(BuiltinType::Bool)),
     };
+    let i32_ty = Frozen {
+        shape: atom_shape,
+        start: syms.frozen.push(Atom::Type(BuiltinType::I32)),
+    };
     let unit_ty = Frozen {
         shape: unit_shape,
         start: FrozenAtomId::from_raw(0),
@@ -415,6 +443,7 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
         unit_shape,
         type_ty,
         bool_ty,
+        i32_ty,
         unit_ty,
         frozen_mark,
         out: Check {
