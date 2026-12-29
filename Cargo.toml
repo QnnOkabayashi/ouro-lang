@@ -21,6 +21,7 @@ parse_types = { path = "crates/parse_types" }
 resolve = { path = "crates/resolve" }
 shape = { path = "crates/shape" }
 span = { path = "crates/span" }
+sym = { path = "crates/sym" }
 token_sum_tree = { path = "crates/token_sum_tree" }
 tokenize = { path = "crates/tokenize" }
 tokenize_types = { path = "crates/tokenize_types" }

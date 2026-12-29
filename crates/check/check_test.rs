@@ -1,3 +1,4 @@
+use atom::{Atom, BuiltinType};
 use check::{Check, CheckError, CheckedItem, FnSig, TopoOrder, check, topo_sort};
 use eval::Evaluator;
 use parse::parse;
@@ -18,13 +19,13 @@ fn check_source(input: &str) -> Check {
     let parsed = parse(&tokens.tokens);
     assert!(parsed.ok.is_ok(), "parse failed: {:?}", parsed.ok);
     let resolved = resolve(&parsed.nodes, &tokens.spans, input);
-    check(&parsed.nodes, &resolved)
+    check(&parsed.nodes, &tokens.spans, input, &resolved)
 }
 
 #[test]
 fn dense_struct_sizes() {
     assert_eq!(size_of::<FnSig>(), 8);
-    assert_eq!(size_of::<CheckError>(), 4);
+    assert_eq!(size_of::<CheckError>(), 24);
 }
 
 #[test]
@@ -125,4 +126,47 @@ fn checks_and_evaluates_empty_unit_fn() {
 
     let cycle = check_source("fn rec() i32 { rec() }");
     assert_eq!(cycle.errors, vec![CheckError::Cycle(ItemId::from_raw(0))]);
+}
+
+fn assert_type_mismatch(checked: &Check, expected_atoms: &[Atom], actual_atoms: &[Atom]) {
+    assert_eq!(checked.errors.len(), 1, "errors: {:?}", checked.errors);
+    let CheckError::TypeMismatch {
+        expected, actual, ..
+    } = checked.errors[0]
+    else {
+        panic!("expected TypeMismatch, got {:?}", checked.errors[0]);
+    };
+    assert_eq!(checked.error_type_atoms(expected), expected_atoms);
+    assert_eq!(checked.error_type_atoms(actual), actual_atoms);
+}
+
+#[test]
+fn return_type_error_cases() {
+    let empty_non_unit = check_source("fn bad() i32 {}");
+    assert_eq!(
+        empty_non_unit.items[ItemId::from_raw(0)],
+        CheckedItem::Unchecked
+    );
+    assert_type_mismatch(&empty_non_unit, &[Atom::Type(BuiltinType::I32)], &[]);
+
+    let non_type_ret = check_source("fn bad() true {}");
+    assert_type_mismatch(
+        &non_type_ret,
+        &[Atom::Type(BuiltinType::Type)],
+        &[Atom::Type(BuiltinType::Bool)],
+    );
+
+    let unresolved_ret = check_source("fn bad() nope {}");
+    assert_eq!(unresolved_ret.errors.len(), 1);
+    assert!(matches!(
+        unresolved_ret.errors[0],
+        CheckError::Unresolved(_)
+    ));
+
+    let item_in_ret = check_source("fn other() {} fn bad() other {}");
+    assert_eq!(item_in_ret.errors.len(), 1);
+    assert!(matches!(
+        item_in_ret.errors[0],
+        CheckError::ExpectedValue(_)
+    ));
 }
