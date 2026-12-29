@@ -1,6 +1,7 @@
 use atom::{Atom, BuiltinType};
 use check::{Check, CheckError, CheckedItem, FnSig, TopoOrder, check, topo_sort};
 use eval::{Evaluator, FnId, Program};
+use index_vec::Delta;
 use parse::parse;
 use resolve::{ItemId, resolve};
 use shape::ShapeId;
@@ -39,7 +40,7 @@ fn check_source(input: &str) -> Check {
 
 #[test]
 fn dense_struct_sizes() {
-    assert_eq!(size_of::<FnSig>(), 8);
+    assert_eq!(size_of::<FnSig>(), 16);
     assert_eq!(size_of::<CheckError>(), 24);
 }
 
@@ -291,4 +292,64 @@ fn body_error_cases() {
         item_in_body.errors[0],
         CheckError::ExpectedValue(_)
     ));
+}
+
+#[test]
+fn checks_fn_params_and_dependent_param_types() {
+    let mut checked = check_source(
+        "
+        fn id(T: type, x: T) T { x }
+        fn fst(a: i32, b: bool) i32 { a }
+        fn snd(a: i32, b: bool) bool { b }
+        fn shadow(x: i32, x: bool) bool { x }
+        ",
+    );
+    assert!(checked.errors.is_empty(), "errors: {:?}", checked.errors);
+
+    let CheckedItem::Fn(id_sig) = checked.items[ItemId::from_raw(0)] else {
+        panic!("expected checked fn");
+    };
+    assert_eq!((id_sig.param_tys.end - id_sig.param_tys.start).raw(), 2);
+
+    let mut evaluator = Evaluator::default();
+    let mut values = Values::default();
+    let atom = checked.program.shapes.push_atom();
+    let out = values.alloc_frame(&checked.program.shapes, atom);
+    let root = values.alloc_frame(
+        &checked.program.shapes,
+        checked.program.fns[id_sig.body].frame_shape,
+    );
+    let p_t = values.project(&checked.program.shapes, root, Delta::from_raw(1));
+    let p_x = values.project(&checked.program.shapes, root, Delta::from_raw(2));
+    values.write_atom(&checked.program.shapes, p_t, Atom::Type(BuiltinType::I32));
+    values.write_atom(&checked.program.shapes, p_x, Atom::I32(42));
+    evaluator.eval(&checked.program, &mut values, id_sig.body, root, out);
+    assert_eq!(values.read_i32(&checked.program.shapes, out), Some(42));
+    values.free_frame(root);
+    values.free_frame(out);
+
+    let wrong_poly = check_source("fn bad(T: type, U: type, x: T) U { x }");
+    assert_eq!(wrong_poly.errors.len(), 1);
+    let CheckError::TypeMismatch {
+        expected, actual, ..
+    } = wrong_poly.errors[0]
+    else {
+        panic!("expected TypeMismatch");
+    };
+    let expected_atoms = wrong_poly.error_type_atoms(expected);
+    let actual_atoms = wrong_poly.error_type_atoms(actual);
+    assert!(matches!(expected_atoms, [Atom::Sym(_)]));
+    assert!(matches!(actual_atoms, [Atom::Sym(_)]));
+    assert_ne!(expected_atoms, actual_atoms);
+
+    let bad_param_ty = check_source("fn bad(T: 5, x: T) i32 { x }");
+    assert_eq!(
+        bad_param_ty.items[ItemId::from_raw(0)],
+        CheckedItem::Unchecked
+    );
+    assert_type_mismatch(
+        &bad_param_ty,
+        &[Atom::Type(BuiltinType::Type)],
+        &[Atom::Type(BuiltinType::I32)],
+    );
 }
