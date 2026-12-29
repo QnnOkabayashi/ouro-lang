@@ -30,6 +30,13 @@ impl<I: Idx, T> IndexVec<I, T> {
         }
     }
 
+    pub fn from_elem(value: T, len: usize) -> Self
+    where
+        T: Clone,
+    {
+        Self::from_vec(vec![value; len])
+    }
+
     pub fn len(&self) -> usize {
         self.raw.len()
     }
@@ -61,8 +68,8 @@ impl<I: Idx, T> IndexVec<I, T> {
             .map(|(i, v)| (I::from_usize(i), v))
     }
 
-    pub fn indices(&self) -> impl Iterator<Item = I> {
-        (0..self.raw.len()).map(I::from_usize)
+    pub fn indices(&self) -> RangeIter<I> {
+        RangeIter((I::from_usize(0)..self.next_idx()).into())
     }
 
     pub fn push(&mut self, value: T) -> I {
@@ -92,6 +99,13 @@ impl<I: Idx, T> IndexVec<I, T> {
         let start = self.next_idx();
         self.raw.extend_from_slice(other);
         (start..self.next_idx()).into()
+    }
+
+    pub fn extend_n(&mut self, value: T, count: Delta<I>) -> std::range::Range<I>
+    where
+        T: Clone,
+    {
+        self.extend(std::iter::repeat_n(value, count.to_usize()))
     }
 
     pub fn copy_within(&mut self, src: impl Into<std::range::Range<I>>, dst: I)
@@ -124,10 +138,22 @@ impl<I: Idx, T> Index<std::range::Range<I>> for IndexVec<I, T> {
     }
 }
 
+impl<I: Idx, T> IndexMut<std::range::Range<I>> for IndexVec<I, T> {
+    fn index_mut(&mut self, range: std::range::Range<I>) -> &mut [T] {
+        &mut self.raw[range.start.index()..range.end.index()]
+    }
+}
+
 impl<I: Idx, T> Index<Range<I>> for IndexVec<I, T> {
     type Output = [T];
     fn index(&self, range: Range<I>) -> &[T] {
         &self.raw[range.start.index()..range.end.index()]
+    }
+}
+
+impl<I: Idx, T> IndexMut<Range<I>> for IndexVec<I, T> {
+    fn index_mut(&mut self, range: Range<I>) -> &mut [T] {
+        &mut self.raw[range.start.index()..range.end.index()]
     }
 }
 
@@ -269,6 +295,16 @@ impl<I: Idx> Delta<I> {
     }
 }
 
+impl<I: Idx> Idx for Delta<I> {
+    fn from_usize(idx: usize) -> Self {
+        Delta::from_usize(idx)
+    }
+
+    fn index(self) -> usize {
+        self.to_usize()
+    }
+}
+
 impl<I: Idx> Add for Delta<I> {
     type Output = Self;
     fn add(self, rhs: Self) -> Self {
@@ -358,5 +394,33 @@ impl<I: Idx> MaxOr<I> {
 impl<I: Idx> Default for MaxOr<I> {
     fn default() -> Self {
         MaxOr::max()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RangeIter<I>(pub std::range::Range<I>);
+
+impl<I: Idx> Iterator for RangeIter<I> {
+    type Item = I;
+
+    fn next(&mut self) -> Option<I> {
+        let start = self.0.start.index();
+        if start < self.0.end.index() {
+            self.0.start = I::from_usize(start + 1);
+            Some(I::from_usize(start))
+        } else {
+            None
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.len();
+        (len, Some(len))
+    }
+}
+
+impl<I: Idx> ExactSizeIterator for RangeIter<I> {
+    fn len(&self) -> usize {
+        self.0.end.index().saturating_sub(self.0.start.index())
     }
 }
