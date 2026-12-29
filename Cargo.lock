@@ -154,6 +154,11 @@ dependencies = [
 [[package]]
 name = "eval"
 version = "0.0.0"
+dependencies = [
+ "atom",
+ "index_vec",
+ "shape",
+]
 
 [[package]]
 name = "fastrand"
