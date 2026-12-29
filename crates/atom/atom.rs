@@ -8,7 +8,7 @@ index_vec::define_index_type! {
 pub enum Atom {
     Uninit,
     Bool(bool),
-    I32(u32),
+    I32(i32),
     Type(BuiltinType),
     Item(ItemId),
 }
