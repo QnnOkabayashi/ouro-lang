@@ -11,9 +11,13 @@ name = "check_test"
 path = "check_test.rs"
 
 [dependencies]
+eval.workspace = true
 index_vec.workspace = true
+parse_types.workspace = true
 resolve.workspace = true
+shape.workspace = true
 
 [dev-dependencies]
 parse.workspace = true
 tokenize.workspace = true
+values.workspace = true

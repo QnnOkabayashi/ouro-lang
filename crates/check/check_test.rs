@@ -1,7 +1,9 @@
-use check::{TopoOrder, topo_sort};
+use check::{Check, CheckError, CheckedItem, FnSig, TopoOrder, check, topo_sort};
+use eval::Evaluator;
 use parse::parse;
 use resolve::{ItemId, resolve};
 use tokenize::tokenize;
+use values::Values;
 
 fn sort_source(input: &str) -> TopoOrder {
     let tokens = tokenize(input);
@@ -9,6 +11,20 @@ fn sort_source(input: &str) -> TopoOrder {
     assert!(parsed.ok.is_ok(), "parse failed: {:?}", parsed.ok);
     let resolved = resolve(&parsed.nodes, &tokens.spans, input);
     topo_sort(&resolved)
+}
+
+fn check_source(input: &str) -> Check {
+    let tokens = tokenize(input);
+    let parsed = parse(&tokens.tokens);
+    assert!(parsed.ok.is_ok(), "parse failed: {:?}", parsed.ok);
+    let resolved = resolve(&parsed.nodes, &tokens.spans, input);
+    check(&parsed.nodes, &resolved)
+}
+
+#[test]
+fn dense_struct_sizes() {
+    assert_eq!(size_of::<FnSig>(), 8);
+    assert_eq!(size_of::<CheckError>(), 4);
 }
 
 #[test]
@@ -85,4 +101,28 @@ fn figure_eight_cycle_reports_each_item_once() {
             ItemId::from_raw(2),
         ]
     );
+}
+
+#[test]
+fn checks_and_evaluates_empty_unit_fn() {
+    let mut checked = check_source("fn noop() {}");
+    assert!(checked.errors.is_empty(), "errors: {:?}", checked.errors);
+
+    let CheckedItem::Fn(noop_sig) = checked.items[ItemId::from_raw(0)] else {
+        panic!("expected checked fn");
+    };
+    let mut evaluator = Evaluator::default();
+    let mut values = Values::default();
+    let unit = checked.program.shapes.push_product(&[]);
+    let out = values.alloc_frame(&checked.program.shapes, unit);
+    let root = values.alloc_frame(
+        &checked.program.shapes,
+        checked.program.fns[noop_sig.body].frame_shape,
+    );
+    evaluator.eval(&checked.program, &mut values, noop_sig.body, root, out);
+    values.free_frame(root);
+    values.free_frame(out);
+
+    let cycle = check_source("fn rec() i32 { rec() }");
+    assert_eq!(cycle.errors, vec![CheckError::Cycle(ItemId::from_raw(0))]);
 }
