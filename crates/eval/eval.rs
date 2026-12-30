@@ -112,19 +112,11 @@ impl Evaluator {
                 .expect("function fell off end without Return");
             match program.insts[inst_id] {
                 Inst::WriteAtom { dst, val } => {
-                    assert!(dst < active.frame_count, "WriteAtom dst out of frame");
-                    stack.atoms.raw[active.frame_base + dst] = val;
+                    stack.atoms.raw[active.frame_base..][..active.frame_count][dst] = val;
                 }
                 Inst::Copy { dst, src, count } => {
-                    assert!(
-                        src + count <= active.frame_count && dst + count <= active.frame_count,
-                        "Copy range out of frame",
-                    );
-                    let s = active.frame_base + src;
-                    let d = active.frame_base + dst;
-                    if s != d && count != Delta::ZERO {
-                        stack.atoms.raw.copy_within(s..s + count, d);
-                    }
+                    stack.atoms.raw[active.frame_base..][..active.frame_count]
+                        .copy_within(src..src + count, dst);
                 }
                 Inst::Call {
                     frame,

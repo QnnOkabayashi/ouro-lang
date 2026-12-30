@@ -2,7 +2,7 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::range::Range;
 
-use index_vec::{Delta, IndexVec};
+use index_vec::{Delta, IndexSlice, IndexVec};
 use layout::SymId;
 use resolve::ItemId;
 
@@ -78,7 +78,10 @@ impl Shapes {
         })
     }
 
-    pub fn product_members(&self, shape: ShapeId) -> &[ShapeMember] {
+    pub fn product_members(
+        &self,
+        shape: ShapeId,
+    ) -> &IndexSlice<Delta<ShapeMemberId>, ShapeMember> {
         let ShapeKind::Product(members) = self.shapes[shape].kind else {
             unreachable!("product_members requires a product shape");
         };
@@ -90,7 +93,7 @@ impl Shapes {
             ShapeKind::Product(members) | ShapeKind::Union(members) => members,
             ShapeKind::Atom => unreachable!("project requires a product or union shape"),
         };
-        let member = self.members[members][member_off.to_usize()];
+        let member = self.members[members][member_off];
         Value::new(member.shape, value.start + member.atom_off)
     }
 
@@ -121,11 +124,11 @@ impl<O> Atoms<O> {
     }
 
     pub fn slice(&self, shapes: &Shapes, value: Value<O>) -> &[Atom] {
-        &self.raw[shapes.range(value)]
+        self.raw[shapes.range(value)].as_slice()
     }
 
     pub fn slice_mut(&mut self, shapes: &Shapes, value: Value<O>) -> &mut [Atom] {
-        &mut self.raw[shapes.range(value)]
+        self.raw[shapes.range(value)].as_mut_slice()
     }
 
     pub fn read_atom(&self, shapes: &Shapes, value: Value<O>) -> Option<Atom> {
@@ -180,7 +183,7 @@ impl<O> Atoms<O> {
             .start;
         let mut count = 0;
         for (i, field) in fields.into_iter().enumerate() {
-            let member = members[i];
+            let member = members[Delta::from_usize(i)];
             assert_eq!(
                 field.shape, member.shape,
                 "push_product field shape must match product member",

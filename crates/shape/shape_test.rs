@@ -20,10 +20,10 @@ fn product_shapes() {
         panic!("expected Product shape");
     };
     let members = &shapes.members[fields];
-    assert_eq!(members[0].atom_off, Delta::from_raw(0));
-    assert_eq!(members[0].shape, bool_shape);
-    assert_eq!(members[1].atom_off, Delta::from_raw(1));
-    assert_eq!(members[1].shape, i32_shape);
+    assert_eq!(members[Delta::from_raw(0)].atom_off, Delta::from_raw(0));
+    assert_eq!(members[Delta::from_raw(0)].shape, bool_shape);
+    assert_eq!(members[Delta::from_raw(1)].atom_off, Delta::from_raw(1));
+    assert_eq!(members[Delta::from_raw(1)].shape, i32_shape);
 
     let big = shapes.push_product(&[bool_shape, bool_shape, bool_shape, bool_shape, bool_shape]);
     assert_eq!(shapes.shapes[big].atom_count, Delta::from_raw(5));
@@ -43,8 +43,8 @@ fn union_shapes() {
         panic!("expected Union shape");
     };
     let members = &shapes.members[variants];
-    assert_eq!(members[0].atom_off, Delta::ZERO);
-    assert_eq!(members[1].atom_off, Delta::ZERO);
-    assert_eq!(members[0].shape, pair);
-    assert_eq!(members[1].shape, big);
+    assert_eq!(members[Delta::from_raw(0)].atom_off, Delta::ZERO);
+    assert_eq!(members[Delta::from_raw(1)].atom_off, Delta::ZERO);
+    assert_eq!(members[Delta::from_raw(0)].shape, pair);
+    assert_eq!(members[Delta::from_raw(1)].shape, big);
 }

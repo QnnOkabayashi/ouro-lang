@@ -2,7 +2,9 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
-use std::ops::{Add, AddAssign, Index, IndexMut, Range, RangeFull, Sub, SubAssign};
+use std::ops::{
+    Add, AddAssign, Index, IndexMut, Range, RangeFrom, RangeFull, RangeTo, Sub, SubAssign,
+};
 
 pub trait Idx: Copy + Eq {
     fn from_usize(idx: usize) -> Self;
@@ -35,6 +37,14 @@ impl<I: Idx, T> IndexVec<I, T> {
         T: Clone,
     {
         Self::from_vec(vec![value; len])
+    }
+
+    pub fn as_slice(&self) -> &[T] {
+        &self.raw
+    }
+
+    pub fn as_mut_slice(&mut self) -> &mut [T] {
+        &mut self.raw
     }
 
     pub fn len(&self) -> usize {
@@ -139,35 +149,148 @@ impl<I: Idx, T> IndexMut<I> for IndexVec<I, T> {
 }
 
 impl<I: Idx, T> Index<std::range::Range<I>> for IndexVec<I, T> {
-    type Output = [T];
-    fn index(&self, range: std::range::Range<I>) -> &[T] {
-        &self.raw[range.start.index()..range.end.index()]
+    type Output = IndexSlice<Delta<I>, T>;
+    fn index(&self, range: std::range::Range<I>) -> &IndexSlice<Delta<I>, T> {
+        IndexSlice::from_slice(&self.raw[range.start.index()..range.end.index()])
     }
 }
 
 impl<I: Idx, T> IndexMut<std::range::Range<I>> for IndexVec<I, T> {
-    fn index_mut(&mut self, range: std::range::Range<I>) -> &mut [T] {
-        &mut self.raw[range.start.index()..range.end.index()]
+    fn index_mut(&mut self, range: std::range::Range<I>) -> &mut IndexSlice<Delta<I>, T> {
+        IndexSlice::from_mut_slice(&mut self.raw[range.start.index()..range.end.index()])
     }
 }
 
 impl<I: Idx, T> Index<Range<I>> for IndexVec<I, T> {
-    type Output = [T];
-    fn index(&self, range: Range<I>) -> &[T] {
-        &self.raw[range.start.index()..range.end.index()]
+    type Output = IndexSlice<Delta<I>, T>;
+    fn index(&self, range: Range<I>) -> &IndexSlice<Delta<I>, T> {
+        IndexSlice::from_slice(&self.raw[range.start.index()..range.end.index()])
     }
 }
 
 impl<I: Idx, T> IndexMut<Range<I>> for IndexVec<I, T> {
-    fn index_mut(&mut self, range: Range<I>) -> &mut [T] {
-        &mut self.raw[range.start.index()..range.end.index()]
+    fn index_mut(&mut self, range: Range<I>) -> &mut IndexSlice<Delta<I>, T> {
+        IndexSlice::from_mut_slice(&mut self.raw[range.start.index()..range.end.index()])
+    }
+}
+
+impl<I: Idx, T> Index<RangeFrom<I>> for IndexVec<I, T> {
+    type Output = IndexSlice<Delta<I>, T>;
+    fn index(&self, range: RangeFrom<I>) -> &IndexSlice<Delta<I>, T> {
+        IndexSlice::from_slice(&self.raw[range.start.index()..])
+    }
+}
+
+impl<I: Idx, T> IndexMut<RangeFrom<I>> for IndexVec<I, T> {
+    fn index_mut(&mut self, range: RangeFrom<I>) -> &mut IndexSlice<Delta<I>, T> {
+        IndexSlice::from_mut_slice(&mut self.raw[range.start.index()..])
+    }
+}
+
+impl<I: Idx, T> Index<RangeTo<I>> for IndexVec<I, T> {
+    type Output = IndexSlice<I, T>;
+    fn index(&self, range: RangeTo<I>) -> &IndexSlice<I, T> {
+        IndexSlice::from_slice(&self.raw[..range.end.index()])
+    }
+}
+
+impl<I: Idx, T> IndexMut<RangeTo<I>> for IndexVec<I, T> {
+    fn index_mut(&mut self, range: RangeTo<I>) -> &mut IndexSlice<I, T> {
+        IndexSlice::from_mut_slice(&mut self.raw[..range.end.index()])
     }
 }
 
 impl<I: Idx, T> Index<RangeFull> for IndexVec<I, T> {
-    type Output = [T];
-    fn index(&self, _: RangeFull) -> &[T] {
-        &self.raw[..]
+    type Output = IndexSlice<I, T>;
+    fn index(&self, _: RangeFull) -> &IndexSlice<I, T> {
+        IndexSlice::from_slice(&self.raw[..])
+    }
+}
+
+#[repr(transparent)]
+pub struct IndexSlice<I, T> {
+    _marker: PhantomData<fn(&I)>,
+    raw: [T],
+}
+
+impl<I, T> IndexSlice<I, T> {
+    pub fn from_slice(raw: &[T]) -> &Self {
+        unsafe { &*(raw as *const [T] as *const Self) }
+    }
+
+    pub fn from_mut_slice(raw: &mut [T]) -> &mut Self {
+        unsafe { &mut *(raw as *mut [T] as *mut Self) }
+    }
+
+    pub fn as_slice(&self) -> &[T] {
+        &self.raw
+    }
+
+    pub fn as_mut_slice(&mut self) -> &mut [T] {
+        &mut self.raw
+    }
+
+    pub fn len(&self) -> usize {
+        self.raw.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.raw.is_empty()
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, T> {
+        self.raw.iter()
+    }
+
+    pub fn copy_within(&mut self, src: impl Into<std::range::Range<I>>, dst: I)
+    where
+        I: Idx,
+        T: Copy,
+    {
+        let src = src.into();
+        self.raw
+            .copy_within(src.start.index()..src.end.index(), dst.index());
+    }
+}
+
+impl<I: Idx, T> Index<I> for IndexSlice<I, T> {
+    type Output = T;
+    fn index(&self, idx: I) -> &T {
+        &self.raw[idx.index()]
+    }
+}
+
+impl<I: Idx, T> IndexMut<I> for IndexSlice<I, T> {
+    fn index_mut(&mut self, idx: I) -> &mut T {
+        &mut self.raw[idx.index()]
+    }
+}
+
+impl<I: Idx, T> Index<RangeTo<I>> for IndexSlice<I, T> {
+    type Output = IndexSlice<I, T>;
+    fn index(&self, range: RangeTo<I>) -> &IndexSlice<I, T> {
+        IndexSlice::from_slice(&self.raw[..range.end.index()])
+    }
+}
+
+impl<I: Idx, T> IndexMut<RangeTo<I>> for IndexSlice<I, T> {
+    fn index_mut(&mut self, range: RangeTo<I>) -> &mut IndexSlice<I, T> {
+        IndexSlice::from_mut_slice(&mut self.raw[..range.end.index()])
+    }
+}
+
+impl<'a, I, T> IntoIterator for &'a IndexSlice<I, T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.raw.iter()
+    }
+}
+
+impl<I, T: fmt::Debug> fmt::Debug for IndexSlice<I, T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.raw.fmt(f)
     }
 }
 

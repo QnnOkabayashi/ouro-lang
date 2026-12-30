@@ -221,7 +221,7 @@ impl FnBuilder {
             self.alloc_slot(&program.shapes, ret_shape)
         });
         self.insts.push(Inst::Return { src });
-        let frame_shape = program.shapes.push_product(&self.frame_fields[..]);
+        let frame_shape = program.shapes.push_product(self.frame_fields.as_slice());
         let insts = self
             .liveness
             .compact(&mut self.insts, self.next_atom, ret_count);
