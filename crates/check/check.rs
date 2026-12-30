@@ -579,31 +579,61 @@ impl<'a> Checker<'a> {
         Some(())
     }
 
-    fn check_fn_inner(&mut self, item: ItemId) -> Option<FnSig> {
-        let mut refs = self.resolve.item_refs(item);
+    fn check_expr_node(&mut self, node: NodeId, refs: &mut ItemIter<'_, RefId>) -> Option<()> {
+        match self.nodes.nodes[node] {
+            Node::Ident => {
+                let ref_id = refs.next().expect("ident must align with resolve refs");
+                self.check_ident(node, self.resolve.refs[ref_id].target)?;
+            }
+            Node::IntLit => match self.source.text(node).parse() {
+                Ok(n) => self.push_atom(node, Atom::I32(n), self.i32_ty),
+                Err(_) => {
+                    self.out.errors.push(CheckError::IntOverflow(node));
+                    return None;
+                }
+            },
+            Node::Call => {
+                let (callee, call_node) = match self.exprs.pop()? {
+                    Expr::Item { item, node } => (item, node),
+                    Expr::Val(v) => {
+                        self.out.errors.push(CheckError::NotCallable(v.node));
+                        return None;
+                    }
+                };
+                self.calls.push(PendingCall {
+                    callee,
+                    node: call_node,
+                    arg_start: self.exprs.len(),
+                });
+            }
+            Node::CallEnd => self.check_call_end()?,
+            _ => {}
+        }
+        Some(())
+    }
 
+    fn clear_item_scratch(&mut self) {
+        assert!(
+            self.eval.stack.atoms.is_empty(),
+            "eval stack must be empty after checking item",
+        );
         self.params.clear();
+        self.sym_offs.clear();
         self.exprs.clear();
         self.calls.clear();
         self.reset_builder();
+        self.eval.syms.syms.clear();
+        self.eval.syms.atoms.raw.truncate(self.atoms_mark);
+    }
 
+    fn check_fn(&mut self, item: ItemId) -> Option<FnSig> {
+        let mut refs = self.resolve.item_refs(item);
         let param_tys_start = self.out.program.fns.next_idx();
         let mut ret_ty_fn: Option<FnId> = None;
         let mut ret_ty_val = self.unit_ty;
 
         for node in self.resolve.item_nodes(item) {
             match self.nodes.nodes[node] {
-                Node::Ident => {
-                    let ref_id = refs.next().expect("ident must align with resolve refs");
-                    self.check_ident(node, self.resolve.refs[ref_id].target)?;
-                }
-                Node::IntLit => match self.source.text(node).parse() {
-                    Ok(n) => self.push_atom(node, Atom::I32(n), self.i32_ty),
-                    Err(_) => {
-                        self.out.errors.push(CheckError::IntOverflow(node));
-                        return None;
-                    }
-                },
                 Node::FnParamIdent => {
                     let expr = self.exprs.pop()?;
                     let ty_expr = self.expect_val(expr, self.type_ty)?;
@@ -632,21 +662,6 @@ impl<'a> Checker<'a> {
                     ret_ty_val = val;
                     self.reset_builder();
                 }
-                Node::Call => {
-                    let (callee, call_node) = match self.exprs.pop()? {
-                        Expr::Item { item, node } => (item, node),
-                        Expr::Val(v) => {
-                            self.out.errors.push(CheckError::NotCallable(v.node));
-                            return None;
-                        }
-                    };
-                    self.calls.push(PendingCall {
-                        callee,
-                        node: call_node,
-                        arg_start: self.exprs.len(),
-                    });
-                }
-                Node::CallEnd => self.check_call_end()?,
                 Node::FnBodyEnd => {
                     let body_src = match self.exprs.pop() {
                         Some(expr) => Some(self.expect_val(expr, ret_ty_val)?.frame_off),
@@ -666,24 +681,10 @@ impl<'a> Checker<'a> {
                         body: body_fn,
                     });
                 }
-                _ => {}
+                _ => self.check_expr_node(node, &mut refs)?,
             }
         }
         None
-    }
-
-    fn check_fn(&mut self, item: ItemId) {
-        self.out.items[item] = match self.check_fn_inner(item) {
-            Some(sig) => CheckedItem::Fn(sig),
-            None => CheckedItem::Error,
-        };
-        assert!(
-            self.eval.stack.atoms.is_empty(),
-            "eval stack must be empty after check_fn",
-        );
-        self.sym_offs.clear();
-        self.eval.syms.syms.clear();
-        self.eval.syms.atoms.raw.truncate(self.atoms_mark);
     }
 }
 
@@ -730,7 +731,11 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
 
     for item in topo.order {
         if nodes.nodes[resolve.item_node_ranges[item].start] == Node::FnIdent {
-            checker.check_fn(item);
+            checker.out.items[item] = match checker.check_fn(item) {
+                Some(sig) => CheckedItem::Fn(sig),
+                None => CheckedItem::Error,
+            };
+            checker.clear_item_scratch();
         }
     }
 
