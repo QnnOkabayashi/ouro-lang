@@ -442,3 +442,32 @@ fn call_error_cases() {
         CheckError::ExpectedValue(_)
     ));
 }
+
+#[test]
+fn liveness_drops_dead_insts() {
+    let checked = check_source(
+        "
+        fn id(T: type, x: T) T { x }
+        fn main() i32 { id(i32, 42) }
+        ",
+    );
+    assert!(checked.errors.is_empty(), "errors: {:?}", checked.errors);
+
+    let CheckedItem::Fn(id_sig) = checked.items[ItemId::from_raw(0)] else {
+        panic!("expected id fn");
+    };
+    let id_body = checked.program.fns[id_sig.body];
+    assert_eq!(id_body.frame_place_count, Delta::from_raw(2));
+    assert_eq!(checked.program.insts[id_body.insts].len(), 2);
+
+    let CheckedItem::Fn(main_sig) = checked.items[ItemId::from_raw(1)] else {
+        panic!("expected main fn");
+    };
+    let main_body = checked.program.fns[main_sig.body];
+    assert_eq!(main_body.frame_place_count, Delta::from_raw(2));
+    assert_eq!(checked.program.insts[main_body.insts].len(), 3);
+    let mut values = Values::default();
+    let out = eval_zero_arg(&checked.program, &mut values, main_sig.body);
+    assert_eq!(values.read_i32(&checked.program.shapes, out), Some(42));
+    values.free_frame(out);
+}

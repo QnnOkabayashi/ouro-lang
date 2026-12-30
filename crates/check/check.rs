@@ -3,7 +3,7 @@ use std::slice::Iter;
 
 use atom::{Atom, BuiltinType};
 use eval::{Evaluator, FnId, FramePlaceId, Inst, Program};
-use index_vec::{Delta, Idx, IndexVec, RangeIter};
+use index_vec::{Delta, Idx, IndexVec, MaxOr, RangeIter};
 use parse_types::{Node, NodeId, NodeSource, Nodes};
 use resolve::{ItemId, Ref, RefTarget, Resolve};
 use shape::{ShapeId, ShapeMemberId, Value};
@@ -116,12 +116,98 @@ const FRAME_PLACE: Delta<FramePlaceId> = Delta::ZERO;
 fn param_member(idx: usize) -> Delta<ShapeMemberId> {
     Delta::from_raw(idx as u32)
 }
+fn retain_backwards<T: Copy>(slice: &mut [T], mut keep: impl FnMut(&mut T) -> bool) -> &mut [T] {
+    let mut write = slice.len();
+    for read in (0..slice.len()).rev() {
+        let mut item = slice[read];
+        if keep(&mut item) {
+            write -= 1;
+            slice[write] = item;
+        }
+    }
+    &mut slice[write..]
+}
+
+#[derive(Default)]
+struct Liveness {
+    place_map: IndexVec<Delta<FramePlaceId>, MaxOr<Delta<FramePlaceId>>>,
+    next: Delta<FramePlaceId>,
+}
+
+impl Liveness {
+    fn reset(&mut self, place_count: Delta<FramePlaceId>) {
+        self.place_map.clear();
+        self.place_map
+            .extend_n(MaxOr::max(), Delta::from_raw(place_count.raw()));
+        self.place_map[FRAME_PLACE] = MaxOr::new(FRAME_PLACE);
+        self.next = FRAME_PLACE + Delta::ONE;
+    }
+
+    fn mark(&mut self, fp: Delta<FramePlaceId>) -> Delta<FramePlaceId> {
+        if let Some(mapped) = self.get(fp) {
+            return mapped;
+        }
+        let mapped = self.next;
+        self.next += Delta::ONE;
+        self.place_map[fp] = MaxOr::new(mapped);
+        mapped
+    }
+
+    fn get(&self, fp: Delta<FramePlaceId>) -> Option<Delta<FramePlaceId>> {
+        self.place_map[fp].into_non_max()
+    }
+
+    fn compact<'a>(
+        &mut self,
+        insts: &'a mut [Inst],
+        place_count: Delta<FramePlaceId>,
+    ) -> &'a [Inst] {
+        self.reset(place_count);
+
+        retain_backwards(insts, |inst| match inst {
+            Inst::Return { src } => {
+                *src = self.mark(*src);
+                true
+            }
+            Inst::Call { .. } => todo!("Inst::Call liveness"),
+            Inst::WriteAtom { dst, .. } => {
+                let Some(mapped) = self.get(*dst) else {
+                    return false;
+                };
+                *dst = mapped;
+                true
+            }
+            Inst::Copy { dst, src } => {
+                let Some(mapped) = self.get(*dst) else {
+                    return false;
+                };
+                *dst = mapped;
+                *src = self.mark(*src);
+                true
+            }
+            Inst::Project { dst, parent, .. } => {
+                assert_eq!(
+                    *parent, FRAME_PLACE,
+                    "liveness does not yet support nested projections"
+                );
+                let Some(mapped) = self.get(*dst) else {
+                    return false;
+                };
+                *dst = mapped;
+                *parent = self.mark(*parent);
+                true
+            }
+        })
+    }
+}
+
 #[derive(Default)]
 struct FnBuilder {
     frame_fields: IndexVec<Delta<ShapeMemberId>, ShapeId>,
     param_places: Vec<Delta<FramePlaceId>>,
     insts: Vec<Inst>,
     next_place: Delta<FramePlaceId>,
+    liveness: Liveness,
 }
 
 impl FnBuilder {
@@ -174,9 +260,10 @@ impl FnBuilder {
         program: &mut Program,
     ) -> FnId {
         let src = ret_src.unwrap_or_else(|| self.alloc_place(ret_shape));
-        let frame_shape = program.shapes.push_product(&self.frame_fields[..]);
         self.insts.push(Inst::Return { src });
-        program.push_fn(frame_shape, ret_shape, self.next_place, &self.insts)
+        let frame_shape = program.shapes.push_product(&self.frame_fields[..]);
+        let insts = self.liveness.compact(&mut self.insts, self.next_place);
+        program.push_fn(frame_shape, ret_shape, self.liveness.next, insts)
     }
 }
 
