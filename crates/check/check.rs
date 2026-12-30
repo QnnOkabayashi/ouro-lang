@@ -8,7 +8,7 @@ use parse_types::{Node, NodeId, NodeSource, Nodes};
 use resolve::{ItemId, Ref, RefTarget, Resolve};
 use shape::{Atom, AtomId, Atoms, BuiltinType, ShapeId, ShapeMemberId, Shapes, Value};
 use stack::Stack;
-use sym::{Frozen, Syms};
+use sym::Syms;
 use tokenize_types::ByteSpans;
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -238,7 +238,7 @@ pub struct Check {
 }
 
 impl Check {
-    pub fn error_type_atoms(&self, ty: ErrorType) -> &[Atom] {
+    pub fn error_type_atoms(&self, ty: Value<Check>) -> &[Atom] {
         self.error_atoms.slice(&self.program.shapes, ty)
     }
 }
@@ -257,8 +257,6 @@ pub struct FnSig {
     pub body: FnId,
 }
 
-pub type ErrorType = Value<Check>;
-
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum CheckError {
     Cycle(ItemId),
@@ -272,8 +270,8 @@ pub enum CheckError {
     },
     TypeMismatch {
         node: NodeId,
-        expected: ErrorType,
-        actual: ErrorType,
+        expected: Value<Check>,
+        actual: Value<Check>,
     },
     NotCallable(NodeId),
 }
@@ -281,8 +279,8 @@ pub enum CheckError {
 #[derive(Copy, Clone)]
 struct ValExpr {
     frame_off: Delta<AtomId>,
-    val: Frozen,
-    ty: Frozen,
+    val: Value<Syms>,
+    ty: Value<Syms>,
     node: NodeId,
 }
 
@@ -301,8 +299,8 @@ struct PendingCall {
 
 #[derive(Copy, Clone)]
 struct Param {
-    val: Frozen,
-    ty: Frozen,
+    val: Value<Syms>,
+    ty: Value<Syms>,
 }
 
 #[derive(Default)]
@@ -317,8 +315,8 @@ impl Eval {
         &mut self,
         program: &Program,
         fn_id: FnId,
-        args: impl IntoIterator<Item = Frozen>,
-    ) -> Frozen {
+        args: impl IntoIterator<Item = Value<Syms>>,
+    ) -> Value<Syms> {
         let fn_def = program.fns[fn_id];
         let out = self.stack.alloc_frame(&program.shapes, fn_def.ret_shape);
         let frame = self.stack.alloc_frame(&program.shapes, fn_def.frame_shape);
@@ -349,10 +347,10 @@ struct Checker<'a> {
     calls: Vec<PendingCall>,
     atom_shape: ShapeId,
     unit_shape: ShapeId,
-    type_ty: Frozen,
-    bool_ty: Frozen,
-    i32_ty: Frozen,
-    unit_ty: Frozen,
+    type_ty: Value<Syms>,
+    bool_ty: Value<Syms>,
+    i32_ty: Value<Syms>,
+    unit_ty: Value<Syms>,
     frozen_mark: AtomId,
     out: Check,
 }
@@ -365,7 +363,7 @@ impl<'a> Checker<'a> {
         );
     }
 
-    fn push_param(&mut self, ty: Frozen) {
+    fn push_param(&mut self, ty: Value<Syms>) {
         let shape = self.shape_for_type(ty);
         let val = self.eval.syms.push_vars(&self.out.program.shapes, shape);
         self.params.push(Param { val, ty });
@@ -382,7 +380,7 @@ impl<'a> Checker<'a> {
         assert_eq!(self.sym_offs.len(), self.eval.syms.syms.len());
     }
 
-    fn emit_frozen(&mut self, val: Frozen) -> Delta<AtomId> {
+    fn emit_frozen(&mut self, val: Value<Syms>) -> Delta<AtomId> {
         let atoms = self.eval.syms.frozen.slice(&self.out.program.shapes, val);
         if let [Atom::Sym(sym)] = *atoms {
             return self.sym_offs[sym];
@@ -411,7 +409,7 @@ impl<'a> Checker<'a> {
         }
         dst
     }
-    fn shape_for_type(&self, ty: Frozen) -> ShapeId {
+    fn shape_for_type(&self, ty: Value<Syms>) -> ShapeId {
         if ty.shape == self.unit_shape {
             self.unit_shape
         } else {
@@ -419,14 +417,19 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn save_error_type(&mut self, ty: Frozen) -> ErrorType {
+    fn save_error_type(&mut self, ty: Value<Syms>) -> Value<Check> {
         self.eval
             .syms
             .frozen
             .copy_to(&self.out.program.shapes, &mut self.out.error_atoms, ty)
     }
 
-    fn expect_type(&mut self, node: NodeId, expected: Frozen, actual: Frozen) -> Option<()> {
+    fn expect_type(
+        &mut self,
+        node: NodeId,
+        expected: Value<Syms>,
+        actual: Value<Syms>,
+    ) -> Option<()> {
         if self
             .eval
             .syms
@@ -444,7 +447,7 @@ impl<'a> Checker<'a> {
         None
     }
 
-    fn expect_val(&mut self, expr: Expr, expected: Frozen) -> Option<ValExpr> {
+    fn expect_val(&mut self, expr: Expr, expected: Value<Syms>) -> Option<ValExpr> {
         match expr {
             Expr::Val(val) => {
                 self.expect_type(val.node, expected, val.ty)?;
@@ -457,7 +460,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn push_frozen_atom(&mut self, node: NodeId, atom: Atom, val: Frozen, ty: Frozen) {
+    fn push_frozen_atom(&mut self, node: NodeId, atom: Atom, val: Value<Syms>, ty: Value<Syms>) {
         let frame_off = self
             .builder
             .emit_atom(&self.out.program.shapes, self.atom_shape, atom);
@@ -469,7 +472,7 @@ impl<'a> Checker<'a> {
         }));
     }
 
-    fn push_atom(&mut self, node: NodeId, atom: Atom, ty: Frozen) {
+    fn push_atom(&mut self, node: NodeId, atom: Atom, ty: Value<Syms>) {
         let val = self
             .eval
             .syms
@@ -696,7 +699,7 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
     let type_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::Type));
     let bool_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::Bool));
     let i32_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::I32));
-    let unit_ty = Frozen::new(unit_shape, syms.frozen.atoms.next_idx());
+    let unit_ty = Value::new(unit_shape, syms.frozen.atoms.next_idx());
     let frozen_mark = syms.frozen.atoms.next_idx();
     let topo = topo_sort(resolve);
 

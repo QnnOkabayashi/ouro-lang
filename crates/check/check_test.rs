@@ -3,11 +3,11 @@ use eval::{Evaluator, FnId, Program};
 use index_vec::Delta;
 use parse::parse;
 use resolve::{ItemId, resolve};
-use shape::{Atom, BuiltinType};
-use stack::{Live, Stack};
+use shape::{Atom, BuiltinType, Value};
+use stack::Stack;
 use tokenize::tokenize;
 
-fn eval_zero_arg(program: &Program, stack: &mut Stack, fn_id: FnId) -> Live {
+fn eval_zero_arg(program: &Program, stack: &mut Stack, fn_id: FnId) -> Value<Stack> {
     let mut evaluator = Evaluator::default();
     let fn_def = program.fns[fn_id];
     let out = stack.alloc_frame(&program.shapes, fn_def.ret_shape);

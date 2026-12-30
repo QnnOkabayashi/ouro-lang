@@ -1,8 +1,8 @@
 use std::range::Range;
 
 use index_vec::{Delta, IndexVec, RangeIter};
-use shape::{Atom, AtomId, ShapeId, Shapes};
-use stack::{Live, Stack};
+use shape::{Atom, AtomId, ShapeId, Shapes, Value};
+use stack::Stack;
 
 #[derive(Debug, Default)]
 pub struct Program {
@@ -89,8 +89,8 @@ impl Evaluator {
         program: &Program,
         stack: &mut Stack,
         entry: FnId,
-        root: Live,
-        out: Live,
+        root: Value<Stack>,
+        out: Value<Stack>,
     ) {
         let entry_def = program.fns[entry];
         assert_eq!(

@@ -1,9 +1,7 @@
 use index_vec::{IndexVec, RangeIter};
 use layout::SymId;
 use shape::{Atom, Atoms, ShapeId, ShapeKind, Shapes, Value};
-use stack::{Live, Stack};
-
-pub type Frozen = Value<Syms>;
+use stack::Stack;
 
 #[derive(Debug, Default)]
 pub struct Syms {
@@ -16,7 +14,7 @@ impl Syms {
         self.syms.push(Sym::Var)
     }
 
-    pub fn push_atom(&mut self, shapes: &Shapes, shape: ShapeId, atom: Atom) -> Frozen {
+    pub fn push_atom(&mut self, shapes: &Shapes, shape: ShapeId, atom: Atom) -> Value<Self> {
         assert_eq!(
             shapes.shapes[shape].kind,
             ShapeKind::Atom,
@@ -24,10 +22,10 @@ impl Syms {
         );
         assert_ne!(atom, Atom::Uninit, "push_atom requires an initialized atom");
         let start = self.frozen.atoms.push(atom);
-        Frozen::new(shape, start)
+        Value::new(shape, start)
     }
 
-    pub fn push_vars(&mut self, shapes: &Shapes, shape: ShapeId) -> Frozen {
+    pub fn push_vars(&mut self, shapes: &Shapes, shape: ShapeId) -> Value<Self> {
         assert!(
             !matches!(shapes.shapes[shape].kind, ShapeKind::Union(_)),
             "push_vars cannot create untagged union shape",
@@ -39,18 +37,18 @@ impl Syms {
             .atoms
             .extend(RangeIter(syms).map(Atom::Sym))
             .start;
-        Frozen::new(shape, start)
+        Value::new(shape, start)
     }
 
-    pub fn read_atom(&self, shapes: &Shapes, value: Frozen) -> Option<Atom> {
+    pub fn read_atom(&self, shapes: &Shapes, value: Value<Self>) -> Option<Atom> {
         self.frozen.read_atom(shapes, value)
     }
 
-    pub fn thaw(&self, shapes: &Shapes, stack: &mut Stack, dst: Live, src: Frozen) {
+    pub fn thaw(&self, shapes: &Shapes, stack: &mut Stack, dst: Value<Stack>, src: Value<Self>) {
         self.frozen.copy_into(shapes, &mut stack.atoms, dst, src);
     }
 
-    pub fn freeze(&mut self, shapes: &Shapes, stack: &Stack, value: Live) -> Frozen {
+    pub fn freeze(&mut self, shapes: &Shapes, stack: &Stack, value: Value<Stack>) -> Value<Self> {
         assert!(
             !matches!(shapes.shapes[value.shape].kind, ShapeKind::Union(_)),
             "freeze cannot visit untagged union shape",
@@ -70,7 +68,7 @@ impl Syms {
         self.frozen.atoms.clear();
     }
 
-    pub fn eq(&self, shapes: &Shapes, a: Frozen, b: Frozen) -> bool {
+    pub fn eq(&self, shapes: &Shapes, a: Value<Self>, b: Value<Self>) -> bool {
         if a == b {
             return true;
         }

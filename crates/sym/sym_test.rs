@@ -1,11 +1,11 @@
 use index_vec::Delta;
-use shape::{Atom, BuiltinType, Shapes};
+use shape::{Atom, BuiltinType, Shapes, Value};
 use stack::Stack;
-use sym::{Frozen, Syms};
+use sym::Syms;
 
 #[test]
 fn dense_struct_sizes() {
-    assert_eq!(size_of::<Frozen>(), 8);
+    assert_eq!(size_of::<Value<Syms>>(), 8);
 }
 
 #[test]
