@@ -442,6 +442,29 @@ fn call_error_cases() {
         item_as_arg.errors[0],
         CheckError::ExpectedValue(_)
     ));
+
+    let error_then_valid = check_source(
+        "
+        fn id(T: type, x: T) T { x }
+        fn bad(T: type, x: T) i32 { id(i32, true) }
+        fn ok() i32 { id(i32, 7) }
+        ",
+    );
+    assert_eq!(error_then_valid.errors.len(), 1);
+    assert_eq!(
+        error_then_valid.items[ItemId::from_raw(1)],
+        CheckedItem::Error
+    );
+    let CheckedItem::Fn(ok_sig) = error_then_valid.items[ItemId::from_raw(2)] else {
+        panic!("expected ok fn to check after earlier error");
+    };
+    let mut values = Values::default();
+    let out = eval_zero_arg(&error_then_valid.program, &mut values, ok_sig.body);
+    assert_eq!(
+        values.read_i32(&error_then_valid.program.shapes, out),
+        Some(7)
+    );
+    values.free_frame(&error_then_valid.program.shapes, out);
 }
 
 #[test]

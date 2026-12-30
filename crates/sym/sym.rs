@@ -1,7 +1,7 @@
 use atom::{Atom, AtomId};
 use index_vec::IndexVec;
 use layout::SymId;
-use shape::{ShapeKind, Shapes, Value};
+use shape::{ShapeId, ShapeKind, Shapes, Value};
 use values::Values;
 
 #[derive(Debug, Default)]
@@ -15,10 +15,44 @@ impl Syms {
         self.syms.push(Sym::Var)
     }
 
-    pub fn write_var(&mut self, shapes: &Shapes, values: &mut Values, value: Value<AtomId>) {
-        for atom in values.value_atoms_mut(shapes, value) {
-            *atom = Atom::Sym(self.push_var());
+    pub fn push_atom(&mut self, shapes: &Shapes, shape: ShapeId, atom: Atom) -> Frozen {
+        assert_eq!(
+            shapes.shapes[shape].kind,
+            ShapeKind::Atom,
+            "push_atom requires an atom shape",
+        );
+        assert_ne!(atom, Atom::Uninit, "push_atom requires an initialized atom");
+        let start = self.frozen.push(atom);
+        Frozen { shape, start }
+    }
+
+    pub fn push_vars(&mut self, shapes: &Shapes, shape: ShapeId) -> Frozen {
+        assert!(
+            !matches!(shapes.shapes[shape].kind, ShapeKind::Union(_)),
+            "push_vars cannot create untagged union shape",
+        );
+        let count = shapes.shapes[shape].atom_count;
+        let start = self.frozen.next_idx();
+        for _ in 0..count.to_usize() {
+            let sym = self.push_var();
+            self.frozen.push(Atom::Sym(sym));
         }
+        Frozen { shape, start }
+    }
+
+    pub fn read_atom(&self, shapes: &Shapes, value: Frozen) -> Option<Atom> {
+        (shapes.shapes[value.shape].kind == ShapeKind::Atom).then(|| self.frozen[value.start])
+    }
+
+    pub fn thaw(&self, shapes: &Shapes, values: &mut Values, dst: Value<AtomId>, src: Frozen) {
+        let src_atoms = shapes.slice_atoms(&self.frozen, src);
+        let dst_atoms = values.value_atoms_mut(shapes, dst);
+        assert_eq!(
+            dst_atoms.len(),
+            src_atoms.len(),
+            "thaw requires matching atom counts",
+        );
+        dst_atoms.copy_from_slice(src_atoms);
     }
 
     pub fn freeze(&mut self, shapes: &Shapes, values: &Values, value: Value<AtomId>) -> Frozen {

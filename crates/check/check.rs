@@ -285,7 +285,7 @@ pub enum CheckError {
 #[derive(Copy, Clone)]
 struct ValExpr {
     frame_off: Delta<AtomId>,
-    val: Value<AtomId>,
+    val: Frozen,
     ty: Frozen,
     node: NodeId,
 }
@@ -305,7 +305,7 @@ struct PendingCall {
 
 #[derive(Copy, Clone)]
 struct Param {
-    val: Value<AtomId>,
+    val: Frozen,
     ty: Frozen,
 }
 
@@ -317,34 +317,24 @@ struct Eval {
 }
 
 impl Eval {
-    fn eval_fn(
+    fn eval_frozen(
         &mut self,
         program: &Program,
         fn_id: FnId,
-        args: impl IntoIterator<Item = Value<AtomId>>,
-    ) -> Value<AtomId> {
+        args: impl IntoIterator<Item = Frozen>,
+    ) -> Frozen {
         let fn_def = program.fns[fn_id];
         let out = self.values.alloc_frame(&program.shapes, fn_def.ret_shape);
         let frame = self.values.alloc_frame(&program.shapes, fn_def.frame_shape);
         let mut member = Delta::ZERO;
         for arg in args {
             let slot = self.values.project(&program.shapes, frame, member);
-            self.values.copy(&program.shapes, slot, arg);
+            self.syms.thaw(&program.shapes, &mut self.values, slot, arg);
             member += Delta::ONE;
         }
         self.evaluator
             .eval(program, &mut self.values, fn_id, frame, out);
         self.values.free_frame(&program.shapes, frame);
-        out
-    }
-
-    fn eval_frozen(
-        &mut self,
-        program: &Program,
-        fn_id: FnId,
-        args: impl IntoIterator<Item = Value<AtomId>>,
-    ) -> Frozen {
-        let out = self.eval_fn(program, fn_id, args);
         let frozen = self.syms.freeze(&program.shapes, &self.values, out);
         self.values.free_frame(&program.shapes, out);
         frozen
@@ -424,14 +414,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn push_atom(&mut self, node: NodeId, atom: Atom, ty: Frozen) {
-        let val = self
-            .eval
-            .values
-            .alloc_frame(&self.out.program.shapes, self.atom_shape);
-        self.eval
-            .values
-            .write_atom(&self.out.program.shapes, val, atom);
+    fn push_frozen_atom(&mut self, node: NodeId, atom: Atom, val: Frozen, ty: Frozen) {
         let frame_off = self
             .builder
             .emit_atom(&self.out.program.shapes, self.atom_shape, atom);
@@ -441,6 +424,14 @@ impl<'a> Checker<'a> {
             ty,
             node,
         }));
+    }
+
+    fn push_atom(&mut self, node: NodeId, atom: Atom, ty: Frozen) {
+        let val = self
+            .eval
+            .syms
+            .push_atom(&self.out.program.shapes, self.atom_shape, atom);
+        self.push_frozen_atom(node, atom, val, ty);
     }
 
     fn check_ident(&mut self, node: NodeId, target: RefTarget) -> Option<()> {
@@ -456,20 +447,32 @@ impl<'a> Checker<'a> {
                 }));
             }
             RefTarget::Item { item, .. } => self.exprs.push(Expr::Item { item, node }),
-            RefTarget::Unresolved { .. } => {
-                let (atom, ty) = match self.source.text(node) {
-                    "type" => (Atom::Type(BuiltinType::Type), self.type_ty),
-                    "i32" => (Atom::Type(BuiltinType::I32), self.type_ty),
-                    "bool" => (Atom::Type(BuiltinType::Bool), self.type_ty),
-                    "true" => (Atom::Bool(true), self.bool_ty),
-                    "false" => (Atom::Bool(false), self.bool_ty),
-                    _ => {
-                        self.out.errors.push(CheckError::Unresolved(node));
-                        return None;
-                    }
-                };
-                self.push_atom(node, atom, ty);
-            }
+            RefTarget::Unresolved { .. } => match self.source.text(node) {
+                "type" => self.push_frozen_atom(
+                    node,
+                    Atom::Type(BuiltinType::Type),
+                    self.type_ty,
+                    self.type_ty,
+                ),
+                "i32" => self.push_frozen_atom(
+                    node,
+                    Atom::Type(BuiltinType::I32),
+                    self.i32_ty,
+                    self.type_ty,
+                ),
+                "bool" => self.push_frozen_atom(
+                    node,
+                    Atom::Type(BuiltinType::Bool),
+                    self.bool_ty,
+                    self.type_ty,
+                ),
+                "true" => self.push_atom(node, Atom::Bool(true), self.bool_ty),
+                "false" => self.push_atom(node, Atom::Bool(false), self.bool_ty),
+                _ => {
+                    self.out.errors.push(CheckError::Unresolved(node));
+                    return None;
+                }
+            },
         }
         Some(())
     }
@@ -517,7 +520,7 @@ impl<'a> Checker<'a> {
             sig.ret_ty,
             self.exprs[call.arg_start..].iter().map(arg_val),
         );
-        let val = self.eval.eval_fn(
+        let val = self.eval.eval_frozen(
             &self.out.program,
             sig.body,
             self.exprs[call.arg_start..].iter().map(arg_val),
@@ -529,7 +532,7 @@ impl<'a> Checker<'a> {
         } else {
             match self
                 .eval
-                .values
+                .syms
                 .read_atom(&self.out.program.shapes, val)
                 .expect("expected atom or unit shape")
             {
@@ -583,22 +586,13 @@ impl<'a> Checker<'a> {
                         Some(ty_expr.frame_off),
                         &mut self.out.program,
                     );
-                    let param_ty = self.eval.syms.freeze(
-                        &self.out.program.shapes,
-                        &self.eval.values,
-                        ty_expr.val,
-                    );
-
                     let p = self
                         .eval
-                        .values
-                        .alloc_frame(&self.out.program.shapes, self.atom_shape);
-                    self.eval
                         .syms
-                        .write_var(&self.out.program.shapes, &mut self.eval.values, p);
+                        .push_vars(&self.out.program.shapes, self.atom_shape);
                     self.params.push(Param {
                         val: p,
-                        ty: param_ty,
+                        ty: ty_expr.val,
                     });
                     self.reset_builder();
                 }
@@ -606,12 +600,7 @@ impl<'a> Checker<'a> {
                     let (ret_shape, ret_src, frozen) = match self.exprs.pop() {
                         Some(expr) => {
                             let ty_expr = self.expect_val(expr, self.type_ty)?;
-                            let frozen = self.eval.syms.freeze(
-                                &self.out.program.shapes,
-                                &self.eval.values,
-                                ty_expr.val,
-                            );
-                            (self.atom_shape, Some(ty_expr.frame_off), frozen)
+                            (self.atom_shape, Some(ty_expr.frame_off), ty_expr.val)
                         }
                         None => (self.unit_shape, None, self.unit_ty),
                     };
@@ -669,7 +658,10 @@ impl<'a> Checker<'a> {
             Some(sig) => CheckedItem::Fn(sig),
             None => CheckedItem::Error,
         };
-        self.eval.values.atoms.clear();
+        assert!(
+            self.eval.values.atoms.is_empty(),
+            "eval values must be empty after check_fn",
+        );
         self.eval.syms.syms.clear();
         self.eval.syms.frozen.truncate(self.frozen_mark);
     }
@@ -680,18 +672,9 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
     let atom_shape = program.shapes.push_atom();
     let unit_shape = program.shapes.push_product(&[]);
     let mut syms = Syms::default();
-    let type_ty = Frozen {
-        shape: atom_shape,
-        start: syms.frozen.push(Atom::Type(BuiltinType::Type)),
-    };
-    let bool_ty = Frozen {
-        shape: atom_shape,
-        start: syms.frozen.push(Atom::Type(BuiltinType::Bool)),
-    };
-    let i32_ty = Frozen {
-        shape: atom_shape,
-        start: syms.frozen.push(Atom::Type(BuiltinType::I32)),
-    };
+    let type_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::Type));
+    let bool_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::Bool));
+    let i32_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::I32));
     let unit_ty = Frozen {
         shape: unit_shape,
         start: syms.frozen.next_idx(),
