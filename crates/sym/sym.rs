@@ -41,7 +41,7 @@ impl Syms {
     }
 
     pub fn thaw(&self, shapes: &Shapes, stack: &mut Stack, dst: Value<Stack>, src: Value<Self>) {
-        self.frozen.copy_into(shapes, &mut stack.atoms, dst, src);
+        stack.atoms.copy_from(shapes, dst, &self.frozen, src);
     }
 
     pub fn freeze(&mut self, shapes: &Shapes, stack: &Stack, value: Value<Stack>) -> Value<Self> {
@@ -57,7 +57,7 @@ impl Syms {
                 .all(|a| *a != Atom::Uninit),
             "freeze requires initialized atoms",
         );
-        stack.atoms.copy_to(shapes, &mut self.frozen, value)
+        self.frozen.push_from(shapes, &stack.atoms, value)
     }
 
     pub fn clear(&mut self) {

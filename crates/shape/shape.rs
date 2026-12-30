@@ -152,29 +152,29 @@ impl<O> Atoms<O> {
         self.slice(shapes, value).iter().all(|a| a.is_concrete())
     }
 
-    pub fn copy_to<Dst>(
-        &self,
+    pub fn push_from<Src>(
+        &mut self,
         shapes: &Shapes,
-        dst: &mut Atoms<Dst>,
-        value: Value<O>,
-    ) -> Value<Dst> {
-        let start = dst.raw.extend_from_slice(self.slice(shapes, value)).start;
+        src: &Atoms<Src>,
+        value: Value<Src>,
+    ) -> Value<O> {
+        let start = self.raw.extend_from_slice(src.slice(shapes, value)).start;
         Value::new(value.shape, start)
     }
 
-    pub fn copy_into<Dst>(
-        &self,
+    pub fn copy_from<Src>(
+        &mut self,
         shapes: &Shapes,
-        dst: &mut Atoms<Dst>,
-        dst_val: Value<Dst>,
-        src_val: Value<O>,
+        dst_val: Value<O>,
+        src: &Atoms<Src>,
+        src_val: Value<Src>,
     ) {
-        let src_atoms = self.slice(shapes, src_val);
-        let dst_atoms = dst.slice_mut(shapes, dst_val);
+        let src_atoms = src.slice(shapes, src_val);
+        let dst_atoms = self.slice_mut(shapes, dst_val);
         assert_eq!(
             dst_atoms.len(),
             src_atoms.len(),
-            "copy_into requires matching atom counts",
+            "copy_from requires matching atom counts",
         );
         dst_atoms.copy_from_slice(src_atoms);
     }

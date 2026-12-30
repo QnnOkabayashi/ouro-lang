@@ -418,10 +418,9 @@ impl<'a> Checker<'a> {
     }
 
     fn save_error_type(&mut self, ty: Value<Syms>) -> Value<Check> {
-        self.eval
-            .syms
-            .frozen
-            .copy_to(&self.out.program.shapes, &mut self.out.error_atoms, ty)
+        self.out
+            .error_atoms
+            .push_from(&self.out.program.shapes, &self.eval.syms.frozen, ty)
     }
 
     fn expect_type(
