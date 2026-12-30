@@ -6,7 +6,7 @@ use eval::{Evaluator, FnId, FramePlaceId, Inst, Program};
 use index_vec::{Delta, Idx, IndexVec, RangeIter};
 use parse_types::{Node, NodeId, NodeSource, Nodes};
 use resolve::{ItemId, Ref, RefTarget, Resolve};
-use shape::{ShapeId, ShapeKind, ShapeMemberId, Value};
+use shape::{ShapeId, ShapeMemberId, Value};
 use sym::{Frozen, FrozenAtomId, Syms};
 use tokenize_types::ByteSpans;
 use values::{PlaceId, Values};
@@ -112,10 +112,9 @@ pub fn topo_sort(resolve: &Resolve) -> TopoOrder {
 }
 
 const FRAME_PLACE: Delta<FramePlaceId> = Delta::ZERO;
-const RET_MEMBER: Delta<ShapeMemberId> = Delta::ZERO;
 
 fn param_member(idx: usize) -> Delta<ShapeMemberId> {
-    Delta::from_raw((idx + 1) as u32)
+    Delta::from_raw(idx as u32)
 }
 #[derive(Default)]
 struct FnBuilder {
@@ -132,7 +131,6 @@ impl FnBuilder {
         self.insts.clear();
         self.next_place = FRAME_PLACE + Delta::ONE;
 
-        self.frame_fields.push(ShapeId::from_raw(0));
         for shape in param_shapes {
             let p = self.alloc_place(shape);
             self.param_places.push(p);
@@ -175,11 +173,10 @@ impl FnBuilder {
         ret_src: Option<Delta<FramePlaceId>>,
         program: &mut Program,
     ) -> FnId {
-        self.frame_fields[RET_MEMBER] = ret_shape;
+        let src = ret_src.unwrap_or_else(|| self.alloc_place(ret_shape));
         let frame_shape = program.shapes.push_product(&self.frame_fields[..]);
-        let src = ret_src.unwrap_or_else(|| self.emit_project(FRAME_PLACE, RET_MEMBER));
         self.insts.push(Inst::Return { src });
-        program.push_fn(frame_shape, self.next_place, &self.insts)
+        program.push_fn(frame_shape, ret_shape, self.next_place, &self.insts)
     }
 }
 
@@ -271,24 +268,15 @@ struct Eval {
 }
 
 impl Eval {
-    fn fn_ret_shape(program: &Program, fn_id: FnId) -> ShapeId {
-        let frame_shape = program.fns[fn_id].frame_shape;
-        let ShapeKind::Product(members) = program.shapes.shapes[frame_shape].kind else {
-            unreachable!("fn frame shape must be a product");
-        };
-        program.shapes.members[members][RET_MEMBER.to_usize()].shape
-    }
-
     fn eval_fn(
         &mut self,
         program: &Program,
         fn_id: FnId,
         args: impl IntoIterator<Item = PlaceId>,
     ) -> PlaceId {
-        let ret_shape = Self::fn_ret_shape(program, fn_id);
-        let out_place = self.values.alloc_frame(&program.shapes, ret_shape);
-        let frame_shape = program.fns[fn_id].frame_shape;
-        let frame = self.values.alloc_frame(&program.shapes, frame_shape);
+        let fn_def = program.fns[fn_id];
+        let out_place = self.values.alloc_frame(&program.shapes, fn_def.ret_shape);
+        let frame = self.values.alloc_frame(&program.shapes, fn_def.frame_shape);
         for (i, arg) in args.into_iter().enumerate() {
             let slot = self.values.project(&program.shapes, frame, param_member(i));
             self.values.copy_place(&program.shapes, slot, arg);

@@ -6,7 +6,7 @@ use values::Values;
 #[test]
 fn dense_struct_sizes() {
     assert_eq!(size_of::<Inst>(), 16);
-    assert_eq!(size_of::<FnDef>(), 16);
+    assert_eq!(size_of::<FnDef>(), 20);
 }
 
 #[test]
@@ -23,6 +23,7 @@ fn call_id_and_reuse_union_callee_slots() {
     let x = Delta::from_raw(2);
     let id_fn = program.push_fn(
         id_frame,
+        atom,
         Delta::from_raw(3),
         &[
             Inst::Project {
@@ -48,6 +49,7 @@ fn call_id_and_reuse_union_callee_slots() {
     let p_x = Delta::from_raw(7);
     let main_fn = program.push_fn(
         main_frame,
+        pair,
         Delta::from_raw(8),
         &[
             Inst::Project {
@@ -166,6 +168,7 @@ fn nested_calls_unit_fn_and_evaluator_reuse() {
     let arg = Delta::from_raw(2);
     let inner_fn = program.push_fn(
         inner_frame,
+        atom,
         Delta::from_raw(3),
         &[
             Inst::Project {
@@ -188,6 +191,7 @@ fn nested_calls_unit_fn_and_evaluator_reuse() {
     let call_arg = Delta::from_raw(5);
     let mid_fn = program.push_fn(
         mid_frame,
+        atom,
         Delta::from_raw(6),
         &[
             Inst::Project {
@@ -230,6 +234,7 @@ fn nested_calls_unit_fn_and_evaluator_reuse() {
 
     let unit_fn = program.push_fn(
         unit_frame,
+        unit,
         Delta::from_raw(2),
         &[
             Inst::Project {

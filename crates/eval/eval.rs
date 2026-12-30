@@ -16,6 +16,7 @@ impl Program {
     pub fn push_fn(
         &mut self,
         frame_shape: ShapeId,
+        ret_shape: ShapeId,
         frame_place_count: Delta<FramePlaceId>,
         insts: &[Inst],
     ) -> FnId {
@@ -26,6 +27,7 @@ impl Program {
         let insts = self.insts.extend_from_slice(insts);
         self.fns.push(FnDef {
             frame_shape,
+            ret_shape,
             frame_place_count,
             insts,
         })
@@ -39,6 +41,7 @@ index_vec::define_index_type! {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct FnDef {
     pub frame_shape: ShapeId,
+    pub ret_shape: ShapeId,
     pub frame_place_count: Delta<FramePlaceId>,
     pub insts: Range<InstId>,
 }
@@ -108,6 +111,10 @@ impl Evaluator {
         debug_assert_eq!(
             places[frame_place].value.shape, fn_def.frame_shape,
             "frame place shape must match fn frame_shape",
+        );
+        debug_assert_eq!(
+            places[ret_dst].value.shape, fn_def.ret_shape,
+            "ret_dst shape must match fn ret_shape",
         );
         let frame_places_base = self
             .frame_places
