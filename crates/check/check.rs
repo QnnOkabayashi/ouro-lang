@@ -368,6 +368,34 @@ impl<'a> Checker<'a> {
         );
     }
 
+    fn push_param(&mut self, ty: Frozen) {
+        let val = self
+            .eval
+            .syms
+            .push_vars(&self.out.program.shapes, self.atom_shape);
+        self.params.push(Param { val, ty });
+        self.reset_builder();
+    }
+
+    fn emit_frozen(&mut self, val: Frozen) -> Delta<AtomId> {
+        if val.shape == self.unit_shape {
+            return self
+                .builder
+                .alloc_place(&self.out.program.shapes, self.unit_shape);
+        }
+        match self
+            .eval
+            .syms
+            .read_atom(&self.out.program.shapes, val)
+            .expect("expected atom or unit shape")
+        {
+            Atom::Sym(sym) => self.builder.param_offs[sym.index()],
+            atom => self
+                .builder
+                .emit_atom(&self.out.program.shapes, self.atom_shape, atom),
+        }
+    }
+
     fn shape_for_type(&self, ty: Frozen) -> ShapeId {
         if ty.shape == self.unit_shape {
             self.unit_shape
@@ -526,22 +554,7 @@ impl<'a> Checker<'a> {
             self.exprs[call.arg_start..].iter().map(arg_val),
         );
         self.exprs.truncate(call.arg_start);
-        let frame_off = if val.shape == self.unit_shape {
-            self.builder
-                .alloc_place(&self.out.program.shapes, self.unit_shape)
-        } else {
-            match self
-                .eval
-                .syms
-                .read_atom(&self.out.program.shapes, val)
-                .expect("expected atom or unit shape")
-            {
-                Atom::Sym(sym) => self.builder.param_offs[sym.index()],
-                atom => self
-                    .builder
-                    .emit_atom(&self.out.program.shapes, self.atom_shape, atom),
-            }
-        };
+        let frame_off = self.emit_frozen(val);
         self.exprs.push(Expr::Val(ValExpr {
             frame_off,
             val,
@@ -586,15 +599,7 @@ impl<'a> Checker<'a> {
                         Some(ty_expr.frame_off),
                         &mut self.out.program,
                     );
-                    let p = self
-                        .eval
-                        .syms
-                        .push_vars(&self.out.program.shapes, self.atom_shape);
-                    self.params.push(Param {
-                        val: p,
-                        ty: ty_expr.val,
-                    });
-                    self.reset_builder();
+                    self.push_param(ty_expr.val);
                 }
                 Node::FnBodyBegin => {
                     let (ret_shape, ret_src, frozen) = match self.exprs.pop() {
