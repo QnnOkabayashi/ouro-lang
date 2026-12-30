@@ -39,7 +39,7 @@ fn freeze_eq_and_clear() {
     syms.write_var(&shapes, &mut values, p1_b);
 
     let p2 = values.alloc_frame(&shapes, pair);
-    values.copy_place(&shapes, p2, p1);
+    values.copy(&shapes, p2, p1);
     assert!(!values.is_concrete(&shapes, p1));
 
     let s1 = syms.freeze(&shapes, &values, p1);

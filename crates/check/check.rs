@@ -9,7 +9,7 @@ use resolve::{ItemId, Ref, RefTarget, Resolve};
 use shape::{ShapeId, ShapeMemberId, Shapes, Value};
 use sym::{Frozen, FrozenAtomId, Syms};
 use tokenize_types::ByteSpans;
-use values::{PlaceId, Values};
+use values::Values;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct TopoOrder {
@@ -285,7 +285,7 @@ pub enum CheckError {
 #[derive(Copy, Clone)]
 struct ValExpr {
     frame_off: Delta<AtomId>,
-    val: PlaceId,
+    val: Value<AtomId>,
     ty: Frozen,
     node: NodeId,
 }
@@ -305,7 +305,7 @@ struct PendingCall {
 
 #[derive(Copy, Clone)]
 struct Param {
-    val: PlaceId,
+    val: Value<AtomId>,
     ty: Frozen,
 }
 
@@ -321,32 +321,32 @@ impl Eval {
         &mut self,
         program: &Program,
         fn_id: FnId,
-        args: impl IntoIterator<Item = PlaceId>,
-    ) -> PlaceId {
+        args: impl IntoIterator<Item = Value<AtomId>>,
+    ) -> Value<AtomId> {
         let fn_def = program.fns[fn_id];
-        let out_place = self.values.alloc_frame(&program.shapes, fn_def.ret_shape);
+        let out = self.values.alloc_frame(&program.shapes, fn_def.ret_shape);
         let frame = self.values.alloc_frame(&program.shapes, fn_def.frame_shape);
         let mut member = Delta::ZERO;
         for arg in args {
             let slot = self.values.project(&program.shapes, frame, member);
-            self.values.copy_place(&program.shapes, slot, arg);
+            self.values.copy(&program.shapes, slot, arg);
             member += Delta::ONE;
         }
         self.evaluator
-            .eval(program, &mut self.values, fn_id, frame, out_place);
-        self.values.free_frame(frame);
-        out_place
+            .eval(program, &mut self.values, fn_id, frame, out);
+        self.values.free_frame(&program.shapes, frame);
+        out
     }
 
     fn eval_frozen(
         &mut self,
         program: &Program,
         fn_id: FnId,
-        args: impl IntoIterator<Item = PlaceId>,
+        args: impl IntoIterator<Item = Value<AtomId>>,
     ) -> Frozen {
-        let out_place = self.eval_fn(program, fn_id, args);
-        let frozen = self.syms.freeze(&program.shapes, &self.values, out_place);
-        self.values.free_frame(out_place);
+        let out = self.eval_fn(program, fn_id, args);
+        let frozen = self.syms.freeze(&program.shapes, &self.values, out);
+        self.values.free_frame(&program.shapes, out);
         frozen
     }
 }
@@ -372,10 +372,9 @@ struct Checker<'a> {
 
 impl<'a> Checker<'a> {
     fn reset_builder(&mut self) {
-        let places = &self.eval.values.places;
         self.builder.reset(
             &self.out.program.shapes,
-            self.params.iter().map(|p| places[p.val].value.shape),
+            self.params.iter().map(|p| p.val.shape),
         );
     }
 
@@ -524,7 +523,7 @@ impl<'a> Checker<'a> {
             self.exprs[call.arg_start..].iter().map(arg_val),
         );
         self.exprs.truncate(call.arg_start);
-        let frame_off = if self.eval.values.places[val].value.shape == self.unit_shape {
+        let frame_off = if val.shape == self.unit_shape {
             self.builder
                 .alloc_place(&self.out.program.shapes, self.unit_shape)
         } else {
@@ -670,7 +669,6 @@ impl<'a> Checker<'a> {
             Some(sig) => CheckedItem::Fn(sig),
             None => CheckedItem::Error,
         };
-        self.eval.values.places.clear();
         self.eval.values.atoms.clear();
         self.eval.syms.syms.clear();
         self.eval.syms.frozen.truncate(self.frozen_mark);

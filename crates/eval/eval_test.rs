@@ -70,22 +70,19 @@ fn call_id_and_reuse_union_callee_slots() {
     let mut values = Values::default();
     let out = values.alloc_frame(&program.shapes, pair);
     let root = values.alloc_frame(&program.shapes, main_frame);
-    let places_before = values.places.next_idx();
 
     let mut evaluator = Evaluator::default();
     evaluator.eval(&program, &mut values, main_fn, root, out);
 
     assert_eq!(values.atoms.len(), 6);
-    assert_eq!(values.places.next_idx(), places_before);
     let out_a = values.project(&program.shapes, out, Delta::from_raw(0));
     let out_b = values.project(&program.shapes, out, Delta::from_raw(1));
     assert_eq!(values.read_i32(&program.shapes, out_a), Some(10));
     assert_eq!(values.read_i32(&program.shapes, out_b), Some(42));
 
-    values.free_frame(root);
-    values.free_frame(out);
+    values.free_frame(&program.shapes, root);
+    values.free_frame(&program.shapes, out);
     assert!(values.atoms.is_empty());
-    assert!(values.places.is_empty());
 }
 
 #[test]
@@ -146,15 +143,14 @@ fn nested_calls_unit_fn_and_evaluator_reuse() {
         evaluator.eval(&program, &mut values, mid_fn, root, out);
         assert_eq!(values.read_i32(&program.shapes, out), Some(n));
 
-        values.free_frame(root);
-        values.free_frame(out);
+        values.free_frame(&program.shapes, root);
+        values.free_frame(&program.shapes, out);
     }
 
     let unit_out = values.alloc_frame(&program.shapes, unit);
     let unit_root = values.alloc_frame(&program.shapes, unit_frame);
     evaluator.eval(&program, &mut values, unit_fn, unit_root, unit_out);
-    values.free_frame(unit_root);
-    values.free_frame(unit_out);
+    values.free_frame(&program.shapes, unit_root);
+    values.free_frame(&program.shapes, unit_out);
     assert!(values.atoms.is_empty());
-    assert!(values.places.is_empty());
 }

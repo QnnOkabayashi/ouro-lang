@@ -2,8 +2,8 @@ use std::range::Range;
 
 use atom::{Atom, AtomId};
 use index_vec::{Delta, IndexVec, RangeIter};
-use shape::{ShapeId, Shapes};
-use values::{PlaceId, Values};
+use shape::{ShapeId, Shapes, Value};
+use values::Values;
 
 #[derive(Debug, Default)]
 pub struct Program {
@@ -90,19 +90,17 @@ impl Evaluator {
         program: &Program,
         values: &mut Values,
         entry: FnId,
-        root_frame: PlaceId,
-        ret_dst: PlaceId,
+        root: Value<AtomId>,
+        out: Value<AtomId>,
     ) {
         let entry_def = program.fns[entry];
-        let root = values.places[root_frame].value;
-        let out = values.places[ret_dst].value;
         assert_eq!(
             root.shape, entry_def.frame_shape,
-            "frame place shape must match fn frame_shape",
+            "root shape must match fn frame_shape",
         );
         assert_eq!(
             out.shape, entry_def.ret_shape,
-            "ret_dst shape must match fn ret_shape",
+            "out shape must match fn ret_shape",
         );
 
         self.frames.clear();

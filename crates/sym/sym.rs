@@ -1,8 +1,8 @@
-use atom::Atom;
+use atom::{Atom, AtomId};
 use index_vec::IndexVec;
 use layout::SymId;
 use shape::{ShapeKind, Shapes, Value};
-use values::{PlaceId, Values};
+use values::Values;
 
 #[derive(Debug, Default)]
 pub struct Syms {
@@ -15,21 +15,20 @@ impl Syms {
         self.syms.push(Sym::Var)
     }
 
-    pub fn write_var(&mut self, shapes: &Shapes, values: &mut Values, place_id: PlaceId) {
-        for atom in values.place_atoms_mut(shapes, place_id) {
+    pub fn write_var(&mut self, shapes: &Shapes, values: &mut Values, value: Value<AtomId>) {
+        for atom in values.value_atoms_mut(shapes, value) {
             *atom = Atom::Sym(self.push_var());
         }
     }
 
-    pub fn freeze(&mut self, shapes: &Shapes, values: &Values, place_id: PlaceId) -> Frozen {
-        let value = values.places[place_id].value;
+    pub fn freeze(&mut self, shapes: &Shapes, values: &Values, value: Value<AtomId>) -> Frozen {
         assert!(
             !matches!(shapes.shapes[value.shape].kind, ShapeKind::Union(_)),
             "freeze cannot visit untagged union shape",
         );
         assert!(
             values
-                .place_atoms(shapes, place_id)
+                .value_atoms(shapes, value)
                 .iter()
                 .all(|a| *a != Atom::Uninit),
             "freeze requires initialized atoms",
