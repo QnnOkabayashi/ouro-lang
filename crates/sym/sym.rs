@@ -6,7 +6,7 @@ use stack::Stack;
 #[derive(Debug, Default)]
 pub struct Syms {
     pub syms: IndexVec<SymId, Sym>,
-    pub frozen: Atoms<Self>,
+    pub atoms: Atoms<Self>,
 }
 
 impl Syms {
@@ -21,7 +21,7 @@ impl Syms {
             "push_atom requires an atom shape",
         );
         assert_ne!(atom, Atom::Uninit, "push_atom requires an initialized atom");
-        let start = self.frozen.raw.push(atom);
+        let start = self.atoms.raw.push(atom);
         Value::new(shape, start)
     }
 
@@ -32,16 +32,16 @@ impl Syms {
         );
         let count = shapes.shapes[shape].atom_count.to_usize();
         let syms = self.syms.extend(std::iter::repeat_n(Sym::Var, count));
-        let start = self.frozen.raw.extend(RangeIter(syms).map(Atom::Sym)).start;
+        let start = self.atoms.raw.extend(RangeIter(syms).map(Atom::Sym)).start;
         Value::new(shape, start)
     }
 
     pub fn read_atom(&self, shapes: &Shapes, value: Value<Self>) -> Option<Atom> {
-        self.frozen.read_atom(shapes, value)
+        self.atoms.read_atom(shapes, value)
     }
 
     pub fn thaw(&self, shapes: &Shapes, stack: &mut Stack, dst: Value<Stack>, src: Value<Self>) {
-        stack.atoms.copy_from(shapes, dst, &self.frozen, src);
+        stack.atoms.copy_from(shapes, dst, &self.atoms, src);
     }
 
     pub fn freeze(&mut self, shapes: &Shapes, stack: &Stack, value: Value<Stack>) -> Value<Self> {
@@ -57,12 +57,12 @@ impl Syms {
                 .all(|a| *a != Atom::Uninit),
             "freeze requires initialized atoms",
         );
-        self.frozen.push_from(shapes, &stack.atoms, value)
+        self.atoms.push_from(shapes, &stack.atoms, value)
     }
 
     pub fn clear(&mut self) {
         self.syms.clear();
-        self.frozen.raw.clear();
+        self.atoms.raw.clear();
     }
 
     pub fn eq(&self, shapes: &Shapes, a: Value<Self>, b: Value<Self>) -> bool {
@@ -75,8 +75,8 @@ impl Syms {
             }
             _ => return false,
         }
-        let a_atoms = self.frozen.slice(shapes, a);
-        let b_atoms = self.frozen.slice(shapes, b);
+        let a_atoms = self.atoms.slice(shapes, a);
+        let b_atoms = self.atoms.slice(shapes, b);
         a_atoms.iter().zip(b_atoms).all(|(&x, &y)| match (x, y) {
             (Atom::Sym(s1), Atom::Sym(s2)) => self.eq_sym(s1, s2),
             _ => x == y,

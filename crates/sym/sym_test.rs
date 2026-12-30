@@ -87,5 +87,5 @@ fn freeze_eq_and_clear() {
 
     syms.clear();
     assert!(syms.syms.is_empty());
-    assert!(syms.frozen.is_empty());
+    assert!(syms.atoms.is_empty());
 }

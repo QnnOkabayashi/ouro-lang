@@ -187,12 +187,12 @@ impl FnBuilder {
         self.next_atom = Delta::ZERO;
 
         for shape in param_shapes {
-            let off = self.alloc_place(shapes, shape);
+            let off = self.alloc_slot(shapes, shape);
             self.param_offs.push(off);
         }
     }
 
-    fn alloc_place(&mut self, shapes: &Shapes, shape: ShapeId) -> Delta<AtomId> {
+    fn alloc_slot(&mut self, shapes: &Shapes, shape: ShapeId) -> Delta<AtomId> {
         let off = self.next_atom;
         self.frame_fields.push(shape);
         self.next_atom += shapes.shapes[shape].atom_count;
@@ -200,7 +200,7 @@ impl FnBuilder {
     }
 
     fn emit_atom(&mut self, shapes: &Shapes, atom_shape: ShapeId, val: Atom) -> Delta<AtomId> {
-        let dst = self.alloc_place(shapes, atom_shape);
+        let dst = self.alloc_slot(shapes, atom_shape);
         self.insts.push(Inst::WriteAtom { dst, val });
         dst
     }
@@ -218,7 +218,7 @@ impl FnBuilder {
                 Delta::ZERO,
                 "missing return value for non-unit fn"
             );
-            self.alloc_place(&program.shapes, ret_shape)
+            self.alloc_slot(&program.shapes, ret_shape)
         });
         self.insts.push(Inst::Return { src });
         let frame_shape = program.shapes.push_product(&self.frame_fields[..]);
@@ -311,7 +311,7 @@ struct Eval {
 }
 
 impl Eval {
-    fn eval_frozen(
+    fn eval(
         &mut self,
         program: &Program,
         fn_id: FnId,
@@ -329,9 +329,9 @@ impl Eval {
         self.evaluator
             .eval(program, &mut self.stack, fn_id, frame, out);
         self.stack.free_frame(&program.shapes, frame);
-        let frozen = self.syms.freeze(&program.shapes, &self.stack, out);
+        let val = self.syms.freeze(&program.shapes, &self.stack, out);
         self.stack.free_frame(&program.shapes, out);
-        frozen
+        val
     }
 }
 
@@ -351,7 +351,7 @@ struct Checker<'a> {
     bool_ty: Value<Syms>,
     i32_ty: Value<Syms>,
     unit_ty: Value<Syms>,
-    frozen_mark: AtomId,
+    atoms_mark: AtomId,
     out: Check,
 }
 
@@ -380,14 +380,12 @@ impl<'a> Checker<'a> {
         assert_eq!(self.sym_offs.len(), self.eval.syms.syms.len());
     }
 
-    fn emit_frozen(&mut self, val: Value<Syms>) -> Delta<AtomId> {
-        let atoms = self.eval.syms.frozen.slice(&self.out.program.shapes, val);
+    fn emit_val(&mut self, val: Value<Syms>) -> Delta<AtomId> {
+        let atoms = self.eval.syms.atoms.slice(&self.out.program.shapes, val);
         if let [Atom::Sym(sym)] = *atoms {
             return self.sym_offs[sym];
         }
-        let dst = self
-            .builder
-            .alloc_place(&self.out.program.shapes, val.shape);
+        let dst = self.builder.alloc_slot(&self.out.program.shapes, val.shape);
         let mut off = dst;
         for &atom in atoms {
             match atom {
@@ -409,6 +407,7 @@ impl<'a> Checker<'a> {
         }
         dst
     }
+
     fn shape_for_type(&self, ty: Value<Syms>) -> ShapeId {
         if ty.shape == self.unit_shape {
             self.unit_shape
@@ -420,7 +419,7 @@ impl<'a> Checker<'a> {
     fn save_error_type(&mut self, ty: Value<Syms>) -> Value<Check> {
         self.out
             .error_atoms
-            .push_from(&self.out.program.shapes, &self.eval.syms.frozen, ty)
+            .push_from(&self.out.program.shapes, &self.eval.syms.atoms, ty)
     }
 
     fn expect_type(
@@ -459,7 +458,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn push_frozen_atom(&mut self, node: NodeId, atom: Atom, val: Value<Syms>, ty: Value<Syms>) {
+    fn emit_val_atom(&mut self, node: NodeId, atom: Atom, val: Value<Syms>, ty: Value<Syms>) {
         let frame_off = self
             .builder
             .emit_atom(&self.out.program.shapes, self.atom_shape, atom);
@@ -476,7 +475,7 @@ impl<'a> Checker<'a> {
             .eval
             .syms
             .push_atom(&self.out.program.shapes, self.atom_shape, atom);
-        self.push_frozen_atom(node, atom, val, ty);
+        self.emit_val_atom(node, atom, val, ty);
     }
 
     fn check_ident(&mut self, node: NodeId, target: RefTarget) -> Option<()> {
@@ -493,19 +492,19 @@ impl<'a> Checker<'a> {
             }
             RefTarget::Item { item, .. } => self.exprs.push(Expr::Item { item, node }),
             RefTarget::Unresolved { .. } => match self.source.text(node) {
-                "type" => self.push_frozen_atom(
+                "type" => self.emit_val_atom(
                     node,
                     Atom::Type(BuiltinType::Type),
                     self.type_ty,
                     self.type_ty,
                 ),
-                "i32" => self.push_frozen_atom(
+                "i32" => self.emit_val_atom(
                     node,
                     Atom::Type(BuiltinType::I32),
                     self.i32_ty,
                     self.type_ty,
                 ),
-                "bool" => self.push_frozen_atom(
+                "bool" => self.emit_val_atom(
                     node,
                     Atom::Type(BuiltinType::Bool),
                     self.bool_ty,
@@ -550,7 +549,7 @@ impl<'a> Checker<'a> {
         };
         for (i, param_ty_fn) in RangeIter(sig.param_tys).enumerate() {
             let expr = self.exprs[call.arg_start + i];
-            let expected = self.eval.eval_frozen(
+            let expected = self.eval.eval(
                 &self.out.program,
                 param_ty_fn,
                 self.exprs[call.arg_start..call.arg_start + i]
@@ -560,18 +559,18 @@ impl<'a> Checker<'a> {
             self.expect_val(expr, expected)?;
         }
 
-        let call_ty = self.eval.eval_frozen(
+        let call_ty = self.eval.eval(
             &self.out.program,
             sig.ret_ty,
             self.exprs[call.arg_start..].iter().map(arg_val),
         );
-        let val = self.eval.eval_frozen(
+        let val = self.eval.eval(
             &self.out.program,
             sig.body,
             self.exprs[call.arg_start..].iter().map(arg_val),
         );
         self.exprs.truncate(call.arg_start);
-        let frame_off = self.emit_frozen(val);
+        let frame_off = self.emit_val(val);
         self.exprs.push(Expr::Val(ValExpr {
             frame_off,
             val,
@@ -592,7 +591,7 @@ impl<'a> Checker<'a> {
 
         let param_tys_start = self.out.program.fns.next_idx();
         let mut ret_ty_fn: Option<FnId> = None;
-        let mut ret_ty_frozen = self.unit_ty;
+        let mut ret_ty_val = self.unit_ty;
 
         for node in RangeIter(item_data.nodes) {
             match self.nodes.nodes[node] {
@@ -619,7 +618,7 @@ impl<'a> Checker<'a> {
                     self.push_param(ty_expr.val);
                 }
                 Node::FnBodyBegin => {
-                    let (ret_shape, ret_src, frozen) = match self.exprs.pop() {
+                    let (ret_shape, ret_src, val) = match self.exprs.pop() {
                         Some(expr) => {
                             let ty_expr = self.expect_val(expr, self.type_ty)?;
                             (self.atom_shape, Some(ty_expr.frame_off), ty_expr.val)
@@ -632,7 +631,7 @@ impl<'a> Checker<'a> {
                         ret_src,
                         &mut self.out.program,
                     ));
-                    ret_ty_frozen = frozen;
+                    ret_ty_val = val;
                     self.reset_builder();
                 }
                 Node::Call => {
@@ -652,13 +651,13 @@ impl<'a> Checker<'a> {
                 Node::CallEnd => self.check_call_end()?,
                 Node::FnBodyEnd => {
                     let body_src = match self.exprs.pop() {
-                        Some(expr) => Some(self.expect_val(expr, ret_ty_frozen)?.frame_off),
+                        Some(expr) => Some(self.expect_val(expr, ret_ty_val)?.frame_off),
                         None => {
-                            self.expect_type(node, ret_ty_frozen, self.unit_ty)?;
+                            self.expect_type(node, ret_ty_val, self.unit_ty)?;
                             None
                         }
                     };
-                    let body_shape = self.shape_for_type(ret_ty_frozen);
+                    let body_shape = self.shape_for_type(ret_ty_val);
                     let body_fn = self
                         .builder
                         .finish(body_shape, body_src, &mut self.out.program);
@@ -686,7 +685,7 @@ impl<'a> Checker<'a> {
         );
         self.sym_offs.clear();
         self.eval.syms.syms.clear();
-        self.eval.syms.frozen.raw.truncate(self.frozen_mark);
+        self.eval.syms.atoms.raw.truncate(self.atoms_mark);
     }
 }
 
@@ -698,8 +697,8 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
     let type_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::Type));
     let bool_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::Bool));
     let i32_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::I32));
-    let unit_ty = Value::new(unit_shape, syms.frozen.raw.next_idx());
-    let frozen_mark = syms.frozen.raw.next_idx();
+    let unit_ty = Value::new(unit_shape, syms.atoms.raw.next_idx());
+    let atoms_mark = syms.atoms.raw.next_idx();
     let topo = topo_sort(resolve);
 
     let mut checker = Checker {
@@ -722,7 +721,7 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
         bool_ty,
         i32_ty,
         unit_ty,
-        frozen_mark,
+        atoms_mark,
         out: Check {
             program,
             items: IndexVec::from_elem(CheckedItem::Unchecked, resolve.items.len()),
