@@ -521,15 +521,15 @@ impl<'a> Checker<'a> {
                     let expr = self.exprs.pop()?;
                     let ty_expr = self.expect_val(expr, self.type_ty)?;
                     self.exprs.clear();
-                    let fn_id = self.builder.finish(
+                    self.builder.finish(
                         self.atom_shape,
                         Some(ty_expr.frame_place),
                         &mut self.out.program,
                     );
-                    let param_ty = self.eval.eval_frozen(
-                        &self.out.program,
-                        fn_id,
-                        self.params.iter().map(|p| p.val),
+                    let param_ty = self.eval.syms.freeze(
+                        &self.out.program.shapes,
+                        &self.eval.values,
+                        ty_expr.val,
                     );
 
                     let p = self
@@ -546,23 +546,25 @@ impl<'a> Checker<'a> {
                     self.reset_builder();
                 }
                 Node::FnBodyBegin => {
-                    let (ret_shape, ret_src) = match self.exprs.pop() {
+                    let (ret_shape, ret_src, frozen) = match self.exprs.pop() {
                         Some(expr) => {
                             let ty_expr = self.expect_val(expr, self.type_ty)?;
-                            (self.atom_shape, Some(ty_expr.frame_place))
+                            let frozen = self.eval.syms.freeze(
+                                &self.out.program.shapes,
+                                &self.eval.values,
+                                ty_expr.val,
+                            );
+                            (self.atom_shape, Some(ty_expr.frame_place), frozen)
                         }
-                        None => (self.unit_shape, None),
+                        None => (self.unit_shape, None, self.unit_ty),
                     };
                     self.exprs.clear();
-                    let fn_id = self
-                        .builder
-                        .finish(ret_shape, ret_src, &mut self.out.program);
-                    ret_ty_fn = Some(fn_id);
-                    ret_ty_frozen = self.eval.eval_frozen(
-                        &self.out.program,
-                        fn_id,
-                        self.params.iter().map(|p| p.val),
-                    );
+                    ret_ty_fn = Some(self.builder.finish(
+                        ret_shape,
+                        ret_src,
+                        &mut self.out.program,
+                    ));
+                    ret_ty_frozen = frozen;
                     self.reset_builder();
                 }
                 Node::Call => {
