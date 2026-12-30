@@ -1,6 +1,5 @@
-use atom::{Atom, BuiltinType};
 use index_vec::Delta;
-use shape::Shapes;
+use shape::{Atom, BuiltinType, Shapes};
 use sym::{Frozen, Syms};
 use values::Values;
 

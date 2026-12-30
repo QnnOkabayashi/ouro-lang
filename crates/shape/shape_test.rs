@@ -1,8 +1,9 @@
 use index_vec::Delta;
-use shape::{Shape, ShapeKind, ShapeMember, Shapes};
+use shape::{Atom, Shape, ShapeKind, ShapeMember, Shapes};
 
 #[test]
 fn dense_struct_sizes() {
+    assert_eq!(size_of::<Atom>(), 8);
     assert_eq!(size_of::<ShapeMember>(), 8);
     assert_eq!(size_of::<Shape>(), 16);
 }

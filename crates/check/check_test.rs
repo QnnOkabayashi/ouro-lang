@@ -1,10 +1,9 @@
-use atom::{Atom, AtomId, BuiltinType};
 use check::{Check, CheckError, CheckedItem, FnSig, TopoOrder, check, topo_sort};
 use eval::{Evaluator, FnId, Program};
 use index_vec::Delta;
 use parse::parse;
 use resolve::{ItemId, resolve};
-use shape::Value;
+use shape::{Atom, AtomId, BuiltinType, Value};
 use tokenize::tokenize;
 use values::Values;
 

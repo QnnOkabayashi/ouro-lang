@@ -1,7 +1,6 @@
-use atom::{Atom, AtomId, BuiltinType};
 use index_vec::{Delta, IndexVec};
 use resolve::ItemId;
-use shape::{ShapeId, ShapeKind, ShapeMemberId, Shapes, Value};
+use shape::{Atom, AtomId, BuiltinType, ShapeId, ShapeKind, ShapeMemberId, Shapes, Value};
 
 #[derive(Debug, Default)]
 pub struct Values {

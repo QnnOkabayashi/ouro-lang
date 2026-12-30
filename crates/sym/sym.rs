@@ -1,7 +1,6 @@
-use atom::{Atom, AtomId};
 use index_vec::IndexVec;
 use layout::SymId;
-use shape::{ShapeId, ShapeKind, Shapes, Value};
+use shape::{Atom, AtomId, ShapeId, ShapeKind, Shapes, Value};
 use values::Values;
 
 #[derive(Debug, Default)]

@@ -1,8 +1,7 @@
 use std::range::Range;
 
-use atom::{Atom, AtomId};
 use index_vec::{Delta, IndexVec, RangeIter};
-use shape::{ShapeId, Shapes, Value};
+use shape::{Atom, AtomId, ShapeId, Shapes, Value};
 use values::Values;
 
 #[derive(Debug, Default)]

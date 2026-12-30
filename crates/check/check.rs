@@ -1,13 +1,12 @@
 use std::range::Range;
 use std::slice::Iter;
 
-use atom::{Atom, AtomId, BuiltinType};
 use eval::{Evaluator, FnId, Inst, Program};
 use index_vec::{Delta, IndexVec, RangeIter};
 use layout::SymId;
 use parse_types::{Node, NodeId, NodeSource, Nodes};
 use resolve::{ItemId, Ref, RefTarget, Resolve};
-use shape::{ShapeId, ShapeMemberId, Shapes, Value};
+use shape::{Atom, AtomId, BuiltinType, ShapeId, ShapeMemberId, Shapes, Value};
 use sym::{Frozen, FrozenAtomId, Syms};
 use tokenize_types::ByteSpans;
 use values::Values;

@@ -12,7 +12,6 @@ edition = "2024"
 insta = "1.46.1"
 
 # Internal crates. Depend on one with `foo.workspace = true`.
-atom = { path = "crates/atom" }
 eval = { path = "crates/eval" }
 index_vec = { path = "crates/index_vec" }
 layout = { path = "crates/layout" }

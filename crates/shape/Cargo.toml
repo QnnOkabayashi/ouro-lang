@@ -11,5 +11,6 @@ name = "shape_test"
 path = "shape_test.rs"
 
 [dependencies]
-atom.workspace = true
 index_vec.workspace = true
+layout.workspace = true
+resolve.workspace = true

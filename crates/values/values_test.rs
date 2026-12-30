@@ -1,6 +1,5 @@
-use atom::Atom;
 use index_vec::Delta;
-use shape::Shapes;
+use shape::{Atom, Shapes};
 use values::Values;
 
 #[test]

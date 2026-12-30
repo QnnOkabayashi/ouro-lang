@@ -1,6 +1,6 @@
-use atom::{Atom, BuiltinType};
 use eval::{Evaluator, FnDef, Inst, Program};
 use index_vec::Delta;
+use shape::{Atom, BuiltinType};
 use values::Values;
 
 #[test]
