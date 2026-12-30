@@ -82,6 +82,13 @@ impl<I: Idx, T> IndexVec<I, T> {
         self.raw.truncate(len.index());
     }
 
+    pub fn resize(&mut self, len: I, value: T)
+    where
+        T: Clone,
+    {
+        self.raw.resize(len.index(), value);
+    }
+
     pub fn clear(&mut self) {
         self.raw.clear();
     }

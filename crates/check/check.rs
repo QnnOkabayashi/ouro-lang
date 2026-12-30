@@ -134,8 +134,7 @@ struct Liveness {
 impl Liveness {
     fn reset(&mut self, place_count: Delta<FramePlaceId>) {
         self.place_map.clear();
-        self.place_map
-            .extend_n(MaxOr::max(), Delta::from_raw(place_count.raw()));
+        self.place_map.resize(place_count, MaxOr::max());
         self.place_map[FRAME_PLACE] = MaxOr::new(FRAME_PLACE);
         self.next = FRAME_PLACE + Delta::ONE;
     }
@@ -357,11 +356,11 @@ impl Eval {
         let fn_def = program.fns[fn_id];
         let out_place = self.values.alloc_frame(&program.shapes, fn_def.ret_shape);
         let frame = self.values.alloc_frame(&program.shapes, fn_def.frame_shape);
-        for (i, arg) in args.into_iter().enumerate() {
-            let slot = self
-                .values
-                .project(&program.shapes, frame, Delta::from_usize(i));
+        let mut member = Delta::ZERO;
+        for arg in args {
+            let slot = self.values.project(&program.shapes, frame, member);
             self.values.copy_place(&program.shapes, slot, arg);
+            member += Delta::ONE;
         }
         self.evaluator
             .eval(program, &mut self.values, fn_id, frame, out_place);
@@ -720,7 +719,7 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
     };
     let unit_ty = Frozen {
         shape: unit_shape,
-        start: FrozenAtomId::from_raw(0),
+        start: syms.frozen.next_idx(),
     };
     let frozen_mark = syms.frozen.next_idx();
     let topo = topo_sort(resolve);

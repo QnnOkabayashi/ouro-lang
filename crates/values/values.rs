@@ -40,7 +40,11 @@ impl Values {
                 unreachable!("project requires a product or union shape")
             }
         };
-        let member = shapes.members[members][member_off.to_usize()];
+        debug_assert!(
+            members.start + member_off < members.end,
+            "member_off out of bounds for shape",
+        );
+        let member = shapes.members[members.start + member_off];
         self.places.push(Place {
             value: Value {
                 shape: member.shape,
