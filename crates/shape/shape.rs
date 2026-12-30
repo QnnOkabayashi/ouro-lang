@@ -90,9 +90,7 @@ impl Shapes {
             ShapeKind::Product(members) | ShapeKind::Union(members) => members,
             ShapeKind::Atom => unreachable!("project requires a product or union shape"),
         };
-        let member = *self.members[members]
-            .get(member_off.to_usize())
-            .expect("member_off out of bounds for shape");
+        let member = self.members[members][member_off.to_usize()];
         Value::new(member.shape, value.start + member.atom_off)
     }
 
