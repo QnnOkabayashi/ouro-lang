@@ -113,7 +113,7 @@ impl Evaluator {
             match program.insts[inst_id] {
                 Inst::WriteAtom { dst, val } => {
                     assert!(dst < active.frame_count, "WriteAtom dst out of frame");
-                    stack.atoms.atoms[active.frame_base + dst] = val;
+                    stack.atoms.raw[active.frame_base + dst] = val;
                 }
                 Inst::Copy { dst, src, count } => {
                     assert!(
@@ -123,7 +123,7 @@ impl Evaluator {
                     let s = active.frame_base + src;
                     let d = active.frame_base + dst;
                     if s != d && count != Delta::ZERO {
-                        stack.atoms.atoms.copy_within(s..s + count, d);
+                        stack.atoms.raw.copy_within(s..s + count, d);
                     }
                 }
                 Inst::Call {
@@ -155,7 +155,7 @@ impl Evaluator {
                     if s != active.ret_dst && active.ret_count != Delta::ZERO {
                         stack
                             .atoms
-                            .atoms
+                            .raw
                             .copy_within(s..s + active.ret_count, active.ret_dst);
                     }
                     let Some(caller) = self.frames.pop() else {

@@ -95,36 +95,36 @@ impl Shapes {
 }
 
 pub struct Atoms<Owner> {
-    pub atoms: IndexVec<AtomId, Atom>,
+    pub raw: IndexVec<AtomId, Atom>,
     _owner: PhantomData<fn() -> Owner>,
 }
 
 impl<O> Atoms<O> {
     pub fn new() -> Self {
         Self {
-            atoms: IndexVec::new(),
+            raw: IndexVec::new(),
             _owner: PhantomData,
         }
     }
 
     pub fn len(&self) -> usize {
-        self.atoms.len()
+        self.raw.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.atoms.is_empty()
+        self.raw.is_empty()
     }
 
     pub fn slice(&self, shapes: &Shapes, value: Value<O>) -> &[Atom] {
-        &self.atoms[shapes.range(value)]
+        &self.raw[shapes.range(value)]
     }
 
     pub fn slice_mut(&mut self, shapes: &Shapes, value: Value<O>) -> &mut [Atom] {
-        &mut self.atoms[shapes.range(value)]
+        &mut self.raw[shapes.range(value)]
     }
 
     pub fn read_atom(&self, shapes: &Shapes, value: Value<O>) -> Option<Atom> {
-        (shapes.shapes[value.shape].kind == ShapeKind::Atom).then(|| self.atoms[value.start])
+        (shapes.shapes[value.shape].kind == ShapeKind::Atom).then(|| self.raw[value.start])
     }
 
     pub fn copy_to<Dst>(
@@ -133,7 +133,7 @@ impl<O> Atoms<O> {
         dst: &mut Atoms<Dst>,
         value: Value<O>,
     ) -> Value<Dst> {
-        let start = dst.atoms.extend_from_slice(self.slice(shapes, value)).start;
+        let start = dst.raw.extend_from_slice(self.slice(shapes, value)).start;
         Value::new(value.shape, start)
     }
 
@@ -163,7 +163,7 @@ impl<O> Default for Atoms<O> {
 
 impl<O> fmt::Debug for Atoms<O> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.atoms.fmt(f)
+        self.raw.fmt(f)
     }
 }
 

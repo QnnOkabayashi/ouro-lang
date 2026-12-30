@@ -687,7 +687,7 @@ impl<'a> Checker<'a> {
         );
         self.sym_offs.clear();
         self.eval.syms.syms.clear();
-        self.eval.syms.frozen.atoms.truncate(self.frozen_mark);
+        self.eval.syms.frozen.raw.truncate(self.frozen_mark);
     }
 }
 
@@ -699,8 +699,8 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
     let type_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::Type));
     let bool_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::Bool));
     let i32_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::I32));
-    let unit_ty = Value::new(unit_shape, syms.frozen.atoms.next_idx());
-    let frozen_mark = syms.frozen.atoms.next_idx();
+    let unit_ty = Value::new(unit_shape, syms.frozen.raw.next_idx());
+    let frozen_mark = syms.frozen.raw.next_idx();
     let topo = topo_sort(resolve);
 
     let mut checker = Checker {

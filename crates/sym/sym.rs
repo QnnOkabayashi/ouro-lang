@@ -21,7 +21,7 @@ impl Syms {
             "push_atom requires an atom shape",
         );
         assert_ne!(atom, Atom::Uninit, "push_atom requires an initialized atom");
-        let start = self.frozen.atoms.push(atom);
+        let start = self.frozen.raw.push(atom);
         Value::new(shape, start)
     }
 
@@ -32,11 +32,7 @@ impl Syms {
         );
         let count = shapes.shapes[shape].atom_count.to_usize();
         let syms = self.syms.extend(std::iter::repeat_n(Sym::Var, count));
-        let start = self
-            .frozen
-            .atoms
-            .extend(RangeIter(syms).map(Atom::Sym))
-            .start;
+        let start = self.frozen.raw.extend(RangeIter(syms).map(Atom::Sym)).start;
         Value::new(shape, start)
     }
 
@@ -65,7 +61,7 @@ impl Syms {
 
     pub fn clear(&mut self) {
         self.syms.clear();
-        self.frozen.atoms.clear();
+        self.frozen.raw.clear();
     }
 
     pub fn eq(&self, shapes: &Shapes, a: Value<Self>, b: Value<Self>) -> bool {
