@@ -457,15 +457,13 @@ fn liveness_drops_dead_insts() {
         panic!("expected id fn");
     };
     let id_body = checked.program.fns[id_sig.body];
-    assert_eq!(id_body.frame_place_count, Delta::from_raw(2));
-    assert_eq!(checked.program.insts[id_body.insts].len(), 2);
+    assert_eq!(checked.program.insts[id_body.insts].len(), 1);
 
     let CheckedItem::Fn(main_sig) = checked.items[ItemId::from_raw(1)] else {
         panic!("expected main fn");
     };
     let main_body = checked.program.fns[main_sig.body];
-    assert_eq!(main_body.frame_place_count, Delta::from_raw(2));
-    assert_eq!(checked.program.insts[main_body.insts].len(), 3);
+    assert_eq!(checked.program.insts[main_body.insts].len(), 2);
     let mut values = Values::default();
     let out = eval_zero_arg(&checked.program, &mut values, main_sig.body);
     assert_eq!(values.read_i32(&checked.program.shapes, out), Some(42));

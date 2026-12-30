@@ -1,9 +1,9 @@
 use std::range::Range;
 
-use atom::Atom;
-use index_vec::{Delta, IndexVec, MaxOr, RangeIter};
-use shape::{ShapeId, ShapeMemberId, Shapes};
-use values::{Place, PlaceId, Values};
+use atom::{Atom, AtomId};
+use index_vec::{Delta, IndexVec, RangeIter};
+use shape::{ShapeId, Shapes};
+use values::{PlaceId, Values};
 
 #[derive(Debug, Default)]
 pub struct Program {
@@ -13,22 +13,11 @@ pub struct Program {
 }
 
 impl Program {
-    pub fn push_fn(
-        &mut self,
-        frame_shape: ShapeId,
-        ret_shape: ShapeId,
-        frame_place_count: Delta<FramePlaceId>,
-        insts: &[Inst],
-    ) -> FnId {
-        debug_assert!(
-            frame_place_count >= Delta::ONE,
-            "fn must have at least 1 frame place for its frame",
-        );
+    pub fn push_fn(&mut self, frame_shape: ShapeId, ret_shape: ShapeId, insts: &[Inst]) -> FnId {
         let insts = self.insts.extend_from_slice(insts);
         self.fns.push(FnDef {
             frame_shape,
             ret_shape,
-            frame_place_count,
             insts,
         })
     }
@@ -42,7 +31,6 @@ index_vec::define_index_type! {
 pub struct FnDef {
     pub frame_shape: ShapeId,
     pub ret_shape: ShapeId,
-    pub frame_place_count: Delta<FramePlaceId>,
     pub insts: Range<InstId>,
 }
 
@@ -50,83 +38,51 @@ index_vec::define_index_type! {
     pub struct InstId = u32;
 }
 
-index_vec::define_index_type! {
-    pub struct FramePlaceId = u32;
-}
-
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Inst {
-    Project {
-        dst: Delta<FramePlaceId>,
-        parent: Delta<FramePlaceId>,
-        member_off: Delta<ShapeMemberId>,
-    },
     WriteAtom {
-        dst: Delta<FramePlaceId>,
+        dst: Delta<AtomId>,
         val: Atom,
     },
     Copy {
-        dst: Delta<FramePlaceId>,
-        src: Delta<FramePlaceId>,
+        dst: Delta<AtomId>,
+        src: Delta<AtomId>,
+        count: Delta<AtomId>,
     },
     Call {
-        frame: Delta<FramePlaceId>,
+        frame: Delta<AtomId>,
         callee: FnId,
-        ret_dst: Delta<FramePlaceId>,
+        ret_dst: Delta<AtomId>,
     },
     Return {
-        src: Delta<FramePlaceId>,
+        src: Delta<AtomId>,
     },
 }
 
 #[derive(Debug, Default)]
 pub struct Evaluator {
-    frame_places: IndexVec<FramePlaceId, MaxOr<PlaceId>>,
     frames: Vec<CallFrame>,
 }
 
 #[derive(Debug)]
 struct CallFrame {
     pc: RangeIter<InstId>,
-    frame_places_base: FramePlaceId,
-    ret_dst: PlaceId,
-    places_base: PlaceId,
+    frame_base: AtomId,
+    frame_count: Delta<AtomId>,
+    ret_dst: AtomId,
+    ret_count: Delta<AtomId>,
 }
 
 impl Evaluator {
-    fn frame_place(&self, base: FramePlaceId, off: Delta<FramePlaceId>) -> PlaceId {
-        self.frame_places[base + off]
-            .into_non_max()
-            .expect("uninitialized frame place")
-    }
-
-    fn push_frame(
-        &mut self,
-        fn_def: FnDef,
-        places: &IndexVec<PlaceId, Place>,
-        frame_place: PlaceId,
-        ret_dst: PlaceId,
-        places_base: PlaceId,
-    ) {
-        debug_assert_eq!(
-            places[frame_place].value.shape, fn_def.frame_shape,
-            "frame place shape must match fn frame_shape",
-        );
-        debug_assert_eq!(
-            places[ret_dst].value.shape, fn_def.ret_shape,
-            "ret_dst shape must match fn ret_shape",
-        );
-        let frame_places_base = self
-            .frame_places
-            .extend_n(MaxOr::max(), fn_def.frame_place_count)
-            .start;
-        self.frame_places[frame_places_base] = MaxOr::new(frame_place);
-        self.frames.push(CallFrame {
+    fn frame(program: &Program, fn_id: FnId, frame_base: AtomId, ret_dst: AtomId) -> CallFrame {
+        let fn_def = program.fns[fn_id];
+        CallFrame {
             pc: RangeIter(fn_def.insts),
-            frame_places_base,
+            frame_base,
+            frame_count: program.shapes.shapes[fn_def.frame_shape].atom_count,
             ret_dst,
-            places_base,
-        });
+            ret_count: program.shapes.shapes[fn_def.ret_shape].atom_count,
+        }
     }
 
     pub fn eval(
@@ -137,69 +93,77 @@ impl Evaluator {
         root_frame: PlaceId,
         ret_dst: PlaceId,
     ) {
-        self.frame_places.clear();
-        self.frames.clear();
-        self.push_frame(
-            program.fns[entry],
-            &values.places,
-            root_frame,
-            ret_dst,
-            values.places.next_idx(),
+        let entry_def = program.fns[entry];
+        let root = values.places[root_frame].value;
+        let out = values.places[ret_dst].value;
+        assert_eq!(
+            root.shape, entry_def.frame_shape,
+            "frame place shape must match fn frame_shape",
+        );
+        assert_eq!(
+            out.shape, entry_def.ret_shape,
+            "ret_dst shape must match fn ret_shape",
         );
 
-        while let Some(frame) = self.frames.last_mut() {
-            let inst_id = frame
+        self.frames.clear();
+        let mut active = Self::frame(program, entry, root.start, out.start);
+
+        loop {
+            let inst_id = active
                 .pc
                 .next()
                 .expect("function fell off end without Return");
-            let inst = program.insts[inst_id];
-            let base = frame.frame_places_base;
-
-            match inst {
-                Inst::Project {
-                    dst,
-                    parent,
-                    member_off,
-                } => {
-                    let parent_id = self.frame_place(base, parent);
-                    let projected = values.project(&program.shapes, parent_id, member_off);
-                    self.frame_places[base + dst] = MaxOr::new(projected);
-                }
+            match program.insts[inst_id] {
                 Inst::WriteAtom { dst, val } => {
-                    values.write_atom(&program.shapes, self.frame_place(base, dst), val);
+                    assert!(dst < active.frame_count, "WriteAtom dst out of frame");
+                    values.atoms[active.frame_base + dst] = val;
                 }
-                Inst::Copy { dst, src } => {
-                    values.copy_place(
-                        &program.shapes,
-                        self.frame_place(base, dst),
-                        self.frame_place(base, src),
+                Inst::Copy { dst, src, count } => {
+                    assert!(
+                        src + count <= active.frame_count && dst + count <= active.frame_count,
+                        "Copy range out of frame",
                     );
+                    let s = active.frame_base + src;
+                    let d = active.frame_base + dst;
+                    if s != d && count != Delta::ZERO {
+                        values.atoms.copy_within(s..s + count, d);
+                    }
                 }
                 Inst::Call {
-                    frame: callee_slot,
+                    frame,
                     callee,
                     ret_dst,
                 } => {
-                    let callee_place = self.frame_place(base, callee_slot);
-                    let ret_dst = self.frame_place(base, ret_dst);
-                    debug_assert!(
-                        ret_dst < callee_place,
-                        "Call ret_dst must outlive callee frame",
+                    let callee_base = active.frame_base + frame;
+                    let callee_ret = active.frame_base + ret_dst;
+                    let next = Self::frame(program, callee, callee_base, callee_ret);
+                    assert!(
+                        frame + next.frame_count <= active.frame_count
+                            && ret_dst + next.ret_count <= active.frame_count,
+                        "Call range out of frame",
                     );
-                    self.push_frame(
-                        program.fns[callee],
-                        &values.places,
-                        callee_place,
-                        ret_dst,
-                        callee_place,
+                    assert!(
+                        ret_dst + next.ret_count <= frame || frame + next.frame_count <= ret_dst,
+                        "Call ret_dst overlaps callee frame",
                     );
+                    self.frames.push(active);
+                    active = next;
                 }
                 Inst::Return { src } => {
-                    let src_place = self.frame_place(base, src);
-                    let frame = self.frames.pop().expect("active call frame");
-                    values.copy_place(&program.shapes, frame.ret_dst, src_place);
-                    self.frame_places.truncate(frame.frame_places_base);
-                    values.places.truncate(frame.places_base);
+                    assert!(
+                        src + active.ret_count <= active.frame_count,
+                        "Return src out of frame",
+                    );
+                    let s = active.frame_base + src;
+                    if s != active.ret_dst && active.ret_count != Delta::ZERO {
+                        values
+                            .atoms
+                            .copy_within(s..s + active.ret_count, active.ret_dst);
+                    }
+                    let Some(caller) = self.frames.pop() else {
+                        break;
+                    };
+                    active = caller;
                 }
             }
         }

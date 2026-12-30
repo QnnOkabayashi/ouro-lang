@@ -1,12 +1,12 @@
 use std::range::Range;
 use std::slice::Iter;
 
-use atom::{Atom, BuiltinType};
-use eval::{Evaluator, FnId, FramePlaceId, Inst, Program};
-use index_vec::{Delta, Idx, IndexVec, MaxOr, RangeIter};
+use atom::{Atom, AtomId, BuiltinType};
+use eval::{Evaluator, FnId, Inst, Program};
+use index_vec::{Delta, Idx, IndexVec, RangeIter};
 use parse_types::{Node, NodeId, NodeSource, Nodes};
 use resolve::{ItemId, Ref, RefTarget, Resolve};
-use shape::{ShapeId, ShapeMemberId, Value};
+use shape::{ShapeId, ShapeMemberId, Shapes, Value};
 use sym::{Frozen, FrozenAtomId, Syms};
 use tokenize_types::ByteSpans;
 use values::{PlaceId, Values};
@@ -111,8 +111,6 @@ pub fn topo_sort(resolve: &Resolve) -> TopoOrder {
     sorter.out
 }
 
-const FRAME_PLACE: Delta<FramePlaceId> = Delta::ZERO;
-
 fn retain_backwards<T: Copy>(slice: &mut [T], mut keep: impl FnMut(&mut T) -> bool) -> &mut [T] {
     let mut write = slice.len();
     for read in (0..slice.len()).rev() {
@@ -127,71 +125,46 @@ fn retain_backwards<T: Copy>(slice: &mut [T], mut keep: impl FnMut(&mut T) -> bo
 
 #[derive(Default)]
 struct Liveness {
-    place_map: IndexVec<Delta<FramePlaceId>, MaxOr<Delta<FramePlaceId>>>,
-    next: Delta<FramePlaceId>,
+    live: IndexVec<Delta<AtomId>, bool>,
 }
 
 impl Liveness {
-    fn reset(&mut self, place_count: Delta<FramePlaceId>) {
-        self.place_map.clear();
-        self.place_map.resize(place_count, MaxOr::max());
-        self.place_map[FRAME_PLACE] = MaxOr::new(FRAME_PLACE);
-        self.next = FRAME_PLACE + Delta::ONE;
-    }
-
-    fn mark(&mut self, fp: Delta<FramePlaceId>) -> Delta<FramePlaceId> {
-        if let Some(mapped) = self.get(fp) {
-            return mapped;
-        }
-        let mapped = self.next;
-        self.next += Delta::ONE;
-        self.place_map[fp] = MaxOr::new(mapped);
-        mapped
-    }
-
-    fn get(&self, fp: Delta<FramePlaceId>) -> Option<Delta<FramePlaceId>> {
-        self.place_map[fp].into_non_max()
-    }
-
     fn compact<'a>(
         &mut self,
         insts: &'a mut [Inst],
-        place_count: Delta<FramePlaceId>,
+        atom_count: Delta<AtomId>,
+        ret_count: Delta<AtomId>,
     ) -> &'a [Inst] {
-        self.reset(place_count);
+        self.live.clear();
+        self.live.resize(atom_count, false);
 
-        retain_backwards(insts, |inst| match inst {
+        retain_backwards(insts, |inst| match *inst {
             Inst::Return { src } => {
-                *src = self.mark(*src);
+                for off in RangeIter((src..src + ret_count).into()) {
+                    self.live[off] = true;
+                }
                 true
             }
             Inst::Call { .. } => todo!("Inst::Call liveness"),
             Inst::WriteAtom { dst, .. } => {
-                let Some(mapped) = self.get(*dst) else {
-                    return false;
-                };
-                *dst = mapped;
-                true
+                let live = self.live[dst];
+                self.live[dst] = false;
+                live
             }
-            Inst::Copy { dst, src } => {
-                let Some(mapped) = self.get(*dst) else {
+            Inst::Copy { dst, src, count } => {
+                if dst == src {
                     return false;
-                };
-                *dst = mapped;
-                *src = self.mark(*src);
-                true
-            }
-            Inst::Project { dst, parent, .. } => {
-                assert_eq!(
-                    *parent, FRAME_PLACE,
-                    "liveness does not yet support nested projections"
-                );
-                let Some(mapped) = self.get(*dst) else {
-                    return false;
-                };
-                *dst = mapped;
-                *parent = self.mark(*parent);
-                true
+                }
+                let live = RangeIter((dst..dst + count).into()).any(|off| self.live[off]);
+                if live {
+                    for off in RangeIter((dst..dst + count).into()) {
+                        self.live[off] = false;
+                    }
+                    for off in RangeIter((src..src + count).into()) {
+                        self.live[off] = true;
+                    }
+                }
+                live
             }
         })
     }
@@ -200,47 +173,34 @@ impl Liveness {
 #[derive(Default)]
 struct FnBuilder {
     frame_fields: IndexVec<Delta<ShapeMemberId>, ShapeId>,
-    param_places: Vec<Delta<FramePlaceId>>,
+    param_offs: Vec<Delta<AtomId>>,
     insts: Vec<Inst>,
-    next_place: Delta<FramePlaceId>,
+    next_atom: Delta<AtomId>,
     liveness: Liveness,
 }
 
 impl FnBuilder {
-    fn reset(&mut self, param_shapes: impl IntoIterator<Item = ShapeId>) {
+    fn reset(&mut self, shapes: &Shapes, param_shapes: impl IntoIterator<Item = ShapeId>) {
         self.frame_fields.clear();
-        self.param_places.clear();
+        self.param_offs.clear();
         self.insts.clear();
-        self.next_place = FRAME_PLACE + Delta::ONE;
+        self.next_atom = Delta::ZERO;
 
         for shape in param_shapes {
-            let p = self.alloc_place(shape);
-            self.param_places.push(p);
+            let off = self.alloc_place(shapes, shape);
+            self.param_offs.push(off);
         }
     }
 
-    fn emit_project(
-        &mut self,
-        parent: Delta<FramePlaceId>,
-        member_off: Delta<ShapeMemberId>,
-    ) -> Delta<FramePlaceId> {
-        let dst = self.next_place;
-        self.next_place += Delta::ONE;
-        self.insts.push(Inst::Project {
-            dst,
-            parent,
-            member_off,
-        });
-        dst
+    fn alloc_place(&mut self, shapes: &Shapes, shape: ShapeId) -> Delta<AtomId> {
+        let off = self.next_atom;
+        self.frame_fields.push(shape);
+        self.next_atom += shapes.shapes[shape].atom_count;
+        off
     }
 
-    fn alloc_place(&mut self, shape: ShapeId) -> Delta<FramePlaceId> {
-        let member_off = self.frame_fields.push(shape);
-        self.emit_project(FRAME_PLACE, member_off)
-    }
-
-    fn emit_atom(&mut self, atom_shape: ShapeId, val: Atom) -> Delta<FramePlaceId> {
-        let dst = self.alloc_place(atom_shape);
+    fn emit_atom(&mut self, shapes: &Shapes, atom_shape: ShapeId, val: Atom) -> Delta<AtomId> {
+        let dst = self.alloc_place(shapes, atom_shape);
         self.insts.push(Inst::WriteAtom { dst, val });
         dst
     }
@@ -248,14 +208,24 @@ impl FnBuilder {
     fn finish(
         &mut self,
         ret_shape: ShapeId,
-        ret_src: Option<Delta<FramePlaceId>>,
+        ret_src: Option<Delta<AtomId>>,
         program: &mut Program,
     ) -> FnId {
-        let src = ret_src.unwrap_or_else(|| self.alloc_place(ret_shape));
+        let ret_count = program.shapes.shapes[ret_shape].atom_count;
+        let src = ret_src.unwrap_or_else(|| {
+            assert_eq!(
+                ret_count,
+                Delta::ZERO,
+                "missing return value for non-unit fn"
+            );
+            self.alloc_place(&program.shapes, ret_shape)
+        });
         self.insts.push(Inst::Return { src });
         let frame_shape = program.shapes.push_product(&self.frame_fields[..]);
-        let insts = self.liveness.compact(&mut self.insts, self.next_place);
-        program.push_fn(frame_shape, ret_shape, self.liveness.next, insts)
+        let insts = self
+            .liveness
+            .compact(&mut self.insts, self.next_atom, ret_count);
+        program.push_fn(frame_shape, ret_shape, insts)
     }
 }
 
@@ -314,7 +284,7 @@ pub enum CheckError {
 
 #[derive(Copy, Clone)]
 struct ValExpr {
-    frame_place: Delta<FramePlaceId>,
+    frame_off: Delta<AtomId>,
     val: PlaceId,
     ty: Frozen,
     node: NodeId,
@@ -403,8 +373,10 @@ struct Checker<'a> {
 impl<'a> Checker<'a> {
     fn reset_builder(&mut self) {
         let places = &self.eval.values.places;
-        self.builder
-            .reset(self.params.iter().map(|p| places[p.val].value.shape));
+        self.builder.reset(
+            &self.out.program.shapes,
+            self.params.iter().map(|p| places[p.val].value.shape),
+        );
     }
 
     fn shape_for_type(&self, ty: Frozen) -> ShapeId {
@@ -461,9 +433,11 @@ impl<'a> Checker<'a> {
         self.eval
             .values
             .write_atom(&self.out.program.shapes, val, atom);
-        let frame_place = self.builder.emit_atom(self.atom_shape, atom);
+        let frame_off = self
+            .builder
+            .emit_atom(&self.out.program.shapes, self.atom_shape, atom);
         self.exprs.push(Expr::Val(ValExpr {
-            frame_place,
+            frame_off,
             val,
             ty,
             node,
@@ -476,7 +450,7 @@ impl<'a> Checker<'a> {
                 let idx = self.params.len().checked_sub(1 + de_bruijn as usize)?;
                 let param = self.params[idx];
                 self.exprs.push(Expr::Val(ValExpr {
-                    frame_place: self.builder.param_places[idx],
+                    frame_off: self.builder.param_offs[idx],
                     val: param.val,
                     ty: param.ty,
                     node,
@@ -550,8 +524,9 @@ impl<'a> Checker<'a> {
             self.exprs[call.arg_start..].iter().map(arg_val),
         );
         self.exprs.truncate(call.arg_start);
-        let frame_place = if self.eval.values.places[val].value.shape == self.unit_shape {
-            self.builder.alloc_place(self.unit_shape)
+        let frame_off = if self.eval.values.places[val].value.shape == self.unit_shape {
+            self.builder
+                .alloc_place(&self.out.program.shapes, self.unit_shape)
         } else {
             match self
                 .eval
@@ -559,12 +534,14 @@ impl<'a> Checker<'a> {
                 .read_atom(&self.out.program.shapes, val)
                 .expect("expected atom or unit shape")
             {
-                Atom::Sym(sym) => self.builder.param_places[sym.index()],
-                atom => self.builder.emit_atom(self.atom_shape, atom),
+                Atom::Sym(sym) => self.builder.param_offs[sym.index()],
+                atom => self
+                    .builder
+                    .emit_atom(&self.out.program.shapes, self.atom_shape, atom),
             }
         };
         self.exprs.push(Expr::Val(ValExpr {
-            frame_place,
+            frame_off,
             val,
             ty: call_ty,
             node: call.node,
@@ -604,7 +581,7 @@ impl<'a> Checker<'a> {
                     self.exprs.clear();
                     self.builder.finish(
                         self.atom_shape,
-                        Some(ty_expr.frame_place),
+                        Some(ty_expr.frame_off),
                         &mut self.out.program,
                     );
                     let param_ty = self.eval.syms.freeze(
@@ -635,7 +612,7 @@ impl<'a> Checker<'a> {
                                 &self.eval.values,
                                 ty_expr.val,
                             );
-                            (self.atom_shape, Some(ty_expr.frame_place), frozen)
+                            (self.atom_shape, Some(ty_expr.frame_off), frozen)
                         }
                         None => (self.unit_shape, None, self.unit_ty),
                     };
@@ -665,7 +642,7 @@ impl<'a> Checker<'a> {
                 Node::CallEnd => self.check_call_end()?,
                 Node::FnBodyEnd => {
                     let body_src = match self.exprs.pop() {
-                        Some(expr) => Some(self.expect_val(expr, ret_ty_frozen)?.frame_place),
+                        Some(expr) => Some(self.expect_val(expr, ret_ty_frozen)?.frame_off),
                         None => {
                             self.expect_type(node, ret_ty_frozen, self.unit_ty)?;
                             None
