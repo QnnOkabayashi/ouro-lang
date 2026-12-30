@@ -14,6 +14,7 @@ path = "check_test.rs"
 atom.workspace = true
 eval.workspace = true
 index_vec.workspace = true
+layout.workspace = true
 parse_types.workspace = true
 resolve.workspace = true
 shape.workspace = true

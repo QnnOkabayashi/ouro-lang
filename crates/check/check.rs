@@ -3,7 +3,8 @@ use std::slice::Iter;
 
 use atom::{Atom, AtomId, BuiltinType};
 use eval::{Evaluator, FnId, Inst, Program};
-use index_vec::{Delta, Idx, IndexVec, RangeIter};
+use index_vec::{Delta, IndexVec, RangeIter};
+use layout::SymId;
 use parse_types::{Node, NodeId, NodeSource, Nodes};
 use resolve::{ItemId, Ref, RefTarget, Resolve};
 use shape::{ShapeId, ShapeMemberId, Shapes, Value};
@@ -348,6 +349,7 @@ struct Checker<'a> {
     eval: Eval,
     builder: FnBuilder,
     params: Vec<Param>,
+    sym_offs: IndexVec<SymId, Delta<AtomId>>,
     exprs: Vec<Expr>,
     calls: Vec<PendingCall>,
     atom_shape: ShapeId,
@@ -369,33 +371,55 @@ impl<'a> Checker<'a> {
     }
 
     fn push_param(&mut self, ty: Frozen) {
-        let val = self
-            .eval
-            .syms
-            .push_vars(&self.out.program.shapes, self.atom_shape);
+        let shape = self.shape_for_type(ty);
+        let val = self.eval.syms.push_vars(&self.out.program.shapes, shape);
         self.params.push(Param { val, ty });
         self.reset_builder();
+        let param_off = *self
+            .builder
+            .param_offs
+            .last()
+            .expect("param_offs populated by reset_builder");
+        let count = self.out.program.shapes.shapes[shape].atom_count;
+        for off in RangeIter((param_off..param_off + count).into()) {
+            self.sym_offs.push(off);
+        }
+        assert_eq!(self.sym_offs.len(), self.eval.syms.syms.len());
     }
 
     fn emit_frozen(&mut self, val: Frozen) -> Delta<AtomId> {
-        if val.shape == self.unit_shape {
-            return self
-                .builder
-                .alloc_place(&self.out.program.shapes, self.unit_shape);
+        let atoms = self
+            .out
+            .program
+            .shapes
+            .slice_atoms(&self.eval.syms.frozen, val);
+        if let [Atom::Sym(sym)] = *atoms {
+            return self.sym_offs[sym];
         }
-        match self
-            .eval
-            .syms
-            .read_atom(&self.out.program.shapes, val)
-            .expect("expected atom or unit shape")
-        {
-            Atom::Sym(sym) => self.builder.param_offs[sym.index()],
-            atom => self
-                .builder
-                .emit_atom(&self.out.program.shapes, self.atom_shape, atom),
+        let dst = self
+            .builder
+            .alloc_place(&self.out.program.shapes, val.shape);
+        let mut off = dst;
+        for &atom in atoms {
+            match atom {
+                Atom::Sym(sym) => {
+                    self.builder.insts.push(Inst::Copy {
+                        dst: off,
+                        src: self.sym_offs[sym],
+                        count: Delta::ONE,
+                    });
+                }
+                atom => {
+                    self.builder.insts.push(Inst::WriteAtom {
+                        dst: off,
+                        val: atom,
+                    });
+                }
+            }
+            off += Delta::ONE;
         }
+        dst
     }
-
     fn shape_for_type(&self, ty: Frozen) -> ShapeId {
         if ty.shape == self.unit_shape {
             self.unit_shape
@@ -667,6 +691,7 @@ impl<'a> Checker<'a> {
             self.eval.values.atoms.is_empty(),
             "eval values must be empty after check_fn",
         );
+        self.sym_offs.clear();
         self.eval.syms.syms.clear();
         self.eval.syms.frozen.truncate(self.frozen_mark);
     }
@@ -698,6 +723,7 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
         },
         builder: FnBuilder::default(),
         params: Vec::new(),
+        sym_offs: IndexVec::new(),
         exprs: Vec::new(),
         calls: Vec::new(),
         atom_shape,
