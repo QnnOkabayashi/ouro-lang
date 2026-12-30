@@ -14,9 +14,9 @@ index_vec::define_index_type! {
 
 #[derive(Copy, Clone, Debug)]
 pub enum RefTarget {
-    Unresolved { scope_start: NodeId, depth: u32 },
+    Unresolved { scope_start: NodeId },
     Item { def_node: NodeId, item: ItemId },
-    Local { def_node: NodeId, de_bruijn: u32 },
+    Local { def_node: NodeId, slot: u32 },
 }
 
 impl RefTarget {
@@ -106,7 +106,6 @@ impl<'a> Resolver<'a> {
         entry.head = MaxOr::new(self.out.refs.push(Ref {
             target: RefTarget::Unresolved {
                 scope_start: self.scope_start,
-                depth: self.local_depth,
             },
             next: entry.head,
         }));
@@ -146,7 +145,6 @@ impl<'a> Resolver<'a> {
             while let Some(head_ref) = entry.head.into_non_max() {
                 let RefTarget::Unresolved {
                     scope_start: ref_scope_start,
-                    depth: ref_depth,
                 } = self.out.refs[head_ref].target
                 else {
                     unreachable!("pending list only contains unresolved refs");
@@ -158,7 +156,7 @@ impl<'a> Resolver<'a> {
                     DefKind::Item(item) => RefTarget::Item { def_node, item },
                     DefKind::Local { .. } => RefTarget::Local {
                         def_node,
-                        de_bruijn: ref_depth - self.local_depth,
+                        slot: self.local_depth - 1,
                     },
                 };
                 entry.head = self.out.refs[head_ref].next;

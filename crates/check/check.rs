@@ -436,8 +436,8 @@ impl<'a> Checker<'a> {
 
     fn check_ident(&mut self, node: NodeId, target: RefTarget) -> Option<()> {
         match target {
-            RefTarget::Local { de_bruijn, .. } => {
-                let idx = self.params.len().checked_sub(1 + de_bruijn as usize)?;
+            RefTarget::Local { slot, .. } => {
+                let idx = slot as usize;
                 let param = self.params[idx];
                 self.exprs.push(Expr::Val(ValExpr {
                     frame_off: self.builder.param_offs[idx],

@@ -133,7 +133,7 @@ fn test_ref_rings() {
 }
 
 #[test]
-fn test_de_bruijn_across_params_blocks_and_shadowing() {
+fn test_local_slots_across_params_blocks_and_shadowing() {
     insta::assert_snapshot!(case! {
         fn id(T: type, x: T) T {
             { let a = 1; x } + { let x = x + 1; x }
