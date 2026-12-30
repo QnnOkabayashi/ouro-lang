@@ -113,9 +113,6 @@ pub fn topo_sort(resolve: &Resolve) -> TopoOrder {
 
 const FRAME_PLACE: Delta<FramePlaceId> = Delta::ZERO;
 
-fn param_member(idx: usize) -> Delta<ShapeMemberId> {
-    Delta::from_raw(idx as u32)
-}
 fn retain_backwards<T: Copy>(slice: &mut [T], mut keep: impl FnMut(&mut T) -> bool) -> &mut [T] {
     let mut write = slice.len();
     for read in (0..slice.len()).rev() {
@@ -221,10 +218,6 @@ impl FnBuilder {
             let p = self.alloc_place(shape);
             self.param_places.push(p);
         }
-    }
-
-    fn param_place(&self, idx: usize) -> Delta<FramePlaceId> {
-        self.param_places[idx]
     }
 
     fn emit_project(
@@ -365,7 +358,9 @@ impl Eval {
         let out_place = self.values.alloc_frame(&program.shapes, fn_def.ret_shape);
         let frame = self.values.alloc_frame(&program.shapes, fn_def.frame_shape);
         for (i, arg) in args.into_iter().enumerate() {
-            let slot = self.values.project(&program.shapes, frame, param_member(i));
+            let slot = self
+                .values
+                .project(&program.shapes, frame, Delta::from_usize(i));
             self.values.copy_place(&program.shapes, slot, arg);
         }
         self.evaluator
@@ -420,6 +415,7 @@ impl<'a> Checker<'a> {
             self.atom_shape
         }
     }
+
     fn save_error_type(&mut self, ty: Frozen) -> ErrorType {
         self.out
             .program
@@ -481,7 +477,7 @@ impl<'a> Checker<'a> {
                 let idx = self.params.len().checked_sub(1 + de_bruijn as usize)?;
                 let param = self.params[idx];
                 self.exprs.push(Expr::Val(ValExpr {
-                    frame_place: self.builder.param_place(idx),
+                    frame_place: self.builder.param_places[idx],
                     val: param.val,
                     ty: param.ty,
                     node,
@@ -517,13 +513,13 @@ impl<'a> Checker<'a> {
             }
         };
 
-        let arg_count = (self.exprs.len() - call.arg_start) as u32;
-        let expected_count = (sig.param_tys.end - sig.param_tys.start).raw();
+        let arg_count = Delta::from_usize(self.exprs.len() - call.arg_start);
+        let expected_count = sig.param_tys.end - sig.param_tys.start;
         if arg_count != expected_count {
             self.out.errors.push(CheckError::ArityMismatch {
                 node: call.node,
-                expected: expected_count,
-                actual: arg_count,
+                expected: expected_count.raw(),
+                actual: arg_count.raw(),
             });
             return None;
         }
@@ -532,13 +528,12 @@ impl<'a> Checker<'a> {
             Expr::Val(v) => v.val,
             _ => unreachable!("checked call args must be values"),
         };
-        for i in 0..arg_count {
-            let expr = self.exprs[call.arg_start + i as usize];
-            let param_ty_fn = sig.param_tys.start + Delta::from_raw(i);
+        for (i, param_ty_fn) in RangeIter(sig.param_tys).enumerate() {
+            let expr = self.exprs[call.arg_start + i];
             let expected = self.eval.eval_frozen(
                 &self.out.program,
                 param_ty_fn,
-                self.exprs[call.arg_start..call.arg_start + i as usize]
+                self.exprs[call.arg_start..call.arg_start + i]
                     .iter()
                     .map(arg_val),
             );
@@ -565,7 +560,7 @@ impl<'a> Checker<'a> {
                 .read_atom(&self.out.program.shapes, val)
                 .expect("expected atom or unit shape")
             {
-                Atom::Sym(sym) => self.builder.param_place(sym.index()),
+                Atom::Sym(sym) => self.builder.param_places[sym.index()],
                 atom => self.builder.emit_atom(self.atom_shape, atom),
             }
         };
