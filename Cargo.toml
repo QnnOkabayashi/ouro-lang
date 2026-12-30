@@ -20,11 +20,11 @@ parse_types = { path = "crates/parse_types" }
 resolve = { path = "crates/resolve" }
 shape = { path = "crates/shape" }
 span = { path = "crates/span" }
+stack = { path = "crates/stack" }
 sym = { path = "crates/sym" }
 token_sum_tree = { path = "crates/token_sum_tree" }
 tokenize = { path = "crates/tokenize" }
 tokenize_types = { path = "crates/tokenize_types" }
-values = { path = "crates/values" }
 
 [profile.dev.package.insta]
 opt-level = 3

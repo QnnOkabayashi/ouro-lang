@@ -17,9 +17,9 @@ layout.workspace = true
 parse_types.workspace = true
 resolve.workspace = true
 shape.workspace = true
+stack.workspace = true
 sym.workspace = true
 tokenize_types.workspace = true
-values.workspace = true
 
 [dev-dependencies]
 parse.workspace = true

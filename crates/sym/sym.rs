@@ -1,7 +1,7 @@
 use index_vec::{IndexVec, RangeIter};
 use layout::SymId;
 use shape::{Atom, Atoms, ShapeId, ShapeKind, Shapes, Value};
-use values::{Live, Values};
+use stack::{Live, Stack};
 
 pub type Frozen = Value<Syms>;
 
@@ -46,23 +46,23 @@ impl Syms {
         self.frozen.read_atom(shapes, value)
     }
 
-    pub fn thaw(&self, shapes: &Shapes, values: &mut Values, dst: Live, src: Frozen) {
-        self.frozen.copy_into(shapes, &mut values.atoms, dst, src);
+    pub fn thaw(&self, shapes: &Shapes, stack: &mut Stack, dst: Live, src: Frozen) {
+        self.frozen.copy_into(shapes, &mut stack.atoms, dst, src);
     }
 
-    pub fn freeze(&mut self, shapes: &Shapes, values: &Values, value: Live) -> Frozen {
+    pub fn freeze(&mut self, shapes: &Shapes, stack: &Stack, value: Live) -> Frozen {
         assert!(
             !matches!(shapes.shapes[value.shape].kind, ShapeKind::Union(_)),
             "freeze cannot visit untagged union shape",
         );
         assert!(
-            values
+            stack
                 .value_atoms(shapes, value)
                 .iter()
                 .all(|a| *a != Atom::Uninit),
             "freeze requires initialized atoms",
         );
-        values.atoms.copy_to(shapes, &mut self.frozen, value)
+        stack.atoms.copy_to(shapes, &mut self.frozen, value)
     }
 
     pub fn clear(&mut self) {

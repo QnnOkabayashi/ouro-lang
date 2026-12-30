@@ -2,7 +2,7 @@ use std::range::Range;
 
 use index_vec::{Delta, IndexVec, RangeIter};
 use shape::{Atom, AtomId, ShapeId, Shapes};
-use values::{Live, Values};
+use stack::{Live, Stack};
 
 #[derive(Debug, Default)]
 pub struct Program {
@@ -87,7 +87,7 @@ impl Evaluator {
     pub fn eval(
         &mut self,
         program: &Program,
-        values: &mut Values,
+        stack: &mut Stack,
         entry: FnId,
         root: Live,
         out: Live,
@@ -113,7 +113,7 @@ impl Evaluator {
             match program.insts[inst_id] {
                 Inst::WriteAtom { dst, val } => {
                     assert!(dst < active.frame_count, "WriteAtom dst out of frame");
-                    values.atoms.atoms[active.frame_base + dst] = val;
+                    stack.atoms.atoms[active.frame_base + dst] = val;
                 }
                 Inst::Copy { dst, src, count } => {
                     assert!(
@@ -123,7 +123,7 @@ impl Evaluator {
                     let s = active.frame_base + src;
                     let d = active.frame_base + dst;
                     if s != d && count != Delta::ZERO {
-                        values.atoms.atoms.copy_within(s..s + count, d);
+                        stack.atoms.atoms.copy_within(s..s + count, d);
                     }
                 }
                 Inst::Call {
@@ -153,7 +153,7 @@ impl Evaluator {
                     );
                     let s = active.frame_base + src;
                     if s != active.ret_dst && active.ret_count != Delta::ZERO {
-                        values
+                        stack
                             .atoms
                             .atoms
                             .copy_within(s..s + active.ret_count, active.ret_dst);

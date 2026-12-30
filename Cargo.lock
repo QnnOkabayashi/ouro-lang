@@ -72,10 +72,10 @@ dependencies = [
  "parse_types",
  "resolve",
  "shape",
+ "stack",
  "sym",
  "tokenize",
  "tokenize_types",
- "values",
 ]
 
 [[package]]
@@ -165,7 +165,7 @@ version = "0.0.0"
 dependencies = [
  "index_vec",
  "shape",
- "values",
+ "stack",
 ]
 
 [[package]]
@@ -805,6 +805,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
+name = "stack"
+version = "0.0.0"
+dependencies = [
+ "index_vec",
+ "resolve",
+ "shape",
+]
+
+[[package]]
 name = "sval"
 version = "2.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -889,7 +898,7 @@ dependencies = [
  "index_vec",
  "layout",
  "shape",
- "values",
+ "stack",
 ]
 
 [[package]]
@@ -1174,15 +1183,6 @@ dependencies = [
  "sval_json",
  "sval_ref",
  "sval_serde",
-]
-
-[[package]]
-name = "values"
-version = "0.0.0"
-dependencies = [
- "index_vec",
- "resolve",
- "shape",
 ]
 
 [[package]]

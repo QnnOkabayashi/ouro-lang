@@ -1,14 +1,14 @@
 [package]
-name = "values"
+name = "stack"
 version.workspace = true
 edition.workspace = true
 
 [lib]
-path = "values.rs"
+path = "stack.rs"
 
 [[test]]
-name = "values_test"
-path = "values_test.rs"
+name = "stack_test"
+path = "stack_test.rs"
 
 [dependencies]
 index_vec.workspace = true

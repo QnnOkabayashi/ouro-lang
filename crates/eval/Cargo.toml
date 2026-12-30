@@ -13,4 +13,4 @@ path = "eval_test.rs"
 [dependencies]
 index_vec.workspace = true
 shape.workspace = true
-values.workspace = true
+stack.workspace = true

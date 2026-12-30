@@ -2,14 +2,14 @@ use index_vec::Delta;
 use resolve::ItemId;
 use shape::{Atom, Atoms, BuiltinType, ShapeId, ShapeKind, ShapeMemberId, Shapes, Value};
 
-pub type Live = Value<Values>;
+pub type Live = Value<Stack>;
 
 #[derive(Debug, Default)]
-pub struct Values {
+pub struct Stack {
     pub atoms: Atoms<Self>,
 }
 
-impl Values {
+impl Stack {
     pub fn alloc_frame(&mut self, shapes: &Shapes, shape: ShapeId) -> Live {
         let count = shapes.shapes[shape].atom_count;
         let start = self.atoms.atoms.extend_n(Atom::Uninit, count).start;

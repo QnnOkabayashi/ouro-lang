@@ -7,9 +7,9 @@ use layout::SymId;
 use parse_types::{Node, NodeId, NodeSource, Nodes};
 use resolve::{ItemId, Ref, RefTarget, Resolve};
 use shape::{Atom, AtomId, Atoms, BuiltinType, ShapeId, ShapeMemberId, Shapes, Value};
+use stack::Stack;
 use sym::{Frozen, Syms};
 use tokenize_types::ByteSpans;
-use values::Values;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct TopoOrder {
@@ -307,7 +307,7 @@ struct Param {
 
 #[derive(Default)]
 struct Eval {
-    values: Values,
+    stack: Stack,
     syms: Syms,
     evaluator: Evaluator,
 }
@@ -320,19 +320,19 @@ impl Eval {
         args: impl IntoIterator<Item = Frozen>,
     ) -> Frozen {
         let fn_def = program.fns[fn_id];
-        let out = self.values.alloc_frame(&program.shapes, fn_def.ret_shape);
-        let frame = self.values.alloc_frame(&program.shapes, fn_def.frame_shape);
+        let out = self.stack.alloc_frame(&program.shapes, fn_def.ret_shape);
+        let frame = self.stack.alloc_frame(&program.shapes, fn_def.frame_shape);
         let mut member = Delta::ZERO;
         for arg in args {
-            let slot = self.values.project(&program.shapes, frame, member);
-            self.syms.thaw(&program.shapes, &mut self.values, slot, arg);
+            let slot = self.stack.project(&program.shapes, frame, member);
+            self.syms.thaw(&program.shapes, &mut self.stack, slot, arg);
             member += Delta::ONE;
         }
         self.evaluator
-            .eval(program, &mut self.values, fn_id, frame, out);
-        self.values.free_frame(&program.shapes, frame);
-        let frozen = self.syms.freeze(&program.shapes, &self.values, out);
-        self.values.free_frame(&program.shapes, out);
+            .eval(program, &mut self.stack, fn_id, frame, out);
+        self.stack.free_frame(&program.shapes, frame);
+        let frozen = self.syms.freeze(&program.shapes, &self.stack, out);
+        self.stack.free_frame(&program.shapes, out);
         frozen
     }
 }
@@ -679,8 +679,8 @@ impl<'a> Checker<'a> {
             None => CheckedItem::Error,
         };
         assert!(
-            self.eval.values.atoms.is_empty(),
-            "eval values must be empty after check_fn",
+            self.eval.stack.atoms.is_empty(),
+            "eval stack must be empty after check_fn",
         );
         self.sym_offs.clear();
         self.eval.syms.syms.clear();
@@ -705,7 +705,7 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
         source: nodes.source(spans, source),
         resolve,
         eval: Eval {
-            values: Values::default(),
+            stack: Stack::default(),
             syms,
             evaluator: Evaluator::default(),
         },

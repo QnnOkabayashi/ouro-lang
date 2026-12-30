@@ -14,4 +14,4 @@ path = "sym_test.rs"
 index_vec.workspace = true
 layout.workspace = true
 shape.workspace = true
-values.workspace = true
+stack.workspace = true

@@ -1,7 +1,7 @@
 use eval::{Evaluator, FnDef, Inst, Program};
 use index_vec::Delta;
 use shape::{Atom, BuiltinType};
-use values::Values;
+use stack::Stack;
 
 #[test]
 fn dense_struct_sizes() {
@@ -67,22 +67,22 @@ fn call_id_and_reuse_union_callee_slots() {
         ],
     );
 
-    let mut values = Values::default();
-    let out = values.alloc_frame(&program.shapes, pair);
-    let root = values.alloc_frame(&program.shapes, main_frame);
+    let mut stack = Stack::default();
+    let out = stack.alloc_frame(&program.shapes, pair);
+    let root = stack.alloc_frame(&program.shapes, main_frame);
 
     let mut evaluator = Evaluator::default();
-    evaluator.eval(&program, &mut values, main_fn, root, out);
+    evaluator.eval(&program, &mut stack, main_fn, root, out);
 
-    assert_eq!(values.atoms.len(), 6);
-    let out_a = values.project(&program.shapes, out, Delta::from_raw(0));
-    let out_b = values.project(&program.shapes, out, Delta::from_raw(1));
-    assert_eq!(values.read_i32(&program.shapes, out_a), Some(10));
-    assert_eq!(values.read_i32(&program.shapes, out_b), Some(42));
+    assert_eq!(stack.atoms.len(), 6);
+    let out_a = stack.project(&program.shapes, out, Delta::from_raw(0));
+    let out_b = stack.project(&program.shapes, out, Delta::from_raw(1));
+    assert_eq!(stack.read_i32(&program.shapes, out_a), Some(10));
+    assert_eq!(stack.read_i32(&program.shapes, out_b), Some(42));
 
-    values.free_frame(&program.shapes, root);
-    values.free_frame(&program.shapes, out);
-    assert!(values.atoms.is_empty());
+    stack.free_frame(&program.shapes, root);
+    stack.free_frame(&program.shapes, out);
+    assert!(stack.atoms.is_empty());
 }
 
 #[test]
@@ -131,26 +131,26 @@ fn nested_calls_unit_fn_and_evaluator_reuse() {
         }],
     );
 
-    let mut values = Values::default();
+    let mut stack = Stack::default();
     let mut evaluator = Evaluator::default();
 
     for n in [7, 99] {
-        let out = values.alloc_frame(&program.shapes, atom);
-        let root = values.alloc_frame(&program.shapes, mid_frame);
-        let root_arg = values.project(&program.shapes, root, Delta::from_raw(1));
-        values.write_atom(&program.shapes, root_arg, Atom::I32(n));
+        let out = stack.alloc_frame(&program.shapes, atom);
+        let root = stack.alloc_frame(&program.shapes, mid_frame);
+        let root_arg = stack.project(&program.shapes, root, Delta::from_raw(1));
+        stack.write_atom(&program.shapes, root_arg, Atom::I32(n));
 
-        evaluator.eval(&program, &mut values, mid_fn, root, out);
-        assert_eq!(values.read_i32(&program.shapes, out), Some(n));
+        evaluator.eval(&program, &mut stack, mid_fn, root, out);
+        assert_eq!(stack.read_i32(&program.shapes, out), Some(n));
 
-        values.free_frame(&program.shapes, root);
-        values.free_frame(&program.shapes, out);
+        stack.free_frame(&program.shapes, root);
+        stack.free_frame(&program.shapes, out);
     }
 
-    let unit_out = values.alloc_frame(&program.shapes, unit);
-    let unit_root = values.alloc_frame(&program.shapes, unit_frame);
-    evaluator.eval(&program, &mut values, unit_fn, unit_root, unit_out);
-    values.free_frame(&program.shapes, unit_root);
-    values.free_frame(&program.shapes, unit_out);
-    assert!(values.atoms.is_empty());
+    let unit_out = stack.alloc_frame(&program.shapes, unit);
+    let unit_root = stack.alloc_frame(&program.shapes, unit_frame);
+    evaluator.eval(&program, &mut stack, unit_fn, unit_root, unit_out);
+    stack.free_frame(&program.shapes, unit_root);
+    stack.free_frame(&program.shapes, unit_out);
+    assert!(stack.atoms.is_empty());
 }
