@@ -22,7 +22,7 @@ impl Values {
 
     pub fn free_frame(&mut self, root_id: PlaceId) {
         let root = self.places[root_id];
-        debug_assert!(root.parent().is_none(), "free_frame requires a root place");
+        assert!(root.parent().is_none(), "free_frame requires a root place");
         self.atoms.truncate(root.value.start);
         self.places.truncate(root_id);
     }
@@ -40,7 +40,7 @@ impl Values {
                 unreachable!("project requires a product or union shape")
             }
         };
-        debug_assert!(
+        assert!(
             members.start + member_off < members.end,
             "member_off out of bounds for shape",
         );
@@ -57,7 +57,7 @@ impl Values {
 
     pub fn write_atom(&mut self, shapes: &Shapes, place_id: PlaceId, val: Atom) {
         let value = self.places[place_id].value;
-        debug_assert_eq!(
+        assert_eq!(
             shapes.shapes[value.shape].kind,
             ShapeKind::Atom,
             "write_atom requires an atom shape",
@@ -72,7 +72,7 @@ impl Values {
         let dst = self.places[dst_id].value;
         let src = self.places[src_id].value;
         let count = shapes.shapes[src.shape].atom_count;
-        debug_assert_eq!(
+        assert_eq!(
             shapes.shapes[dst.shape].atom_count, count,
             "copy_place requires matching atom counts",
         );

@@ -23,11 +23,11 @@ impl Syms {
 
     pub fn freeze(&mut self, shapes: &Shapes, values: &Values, place_id: PlaceId) -> Frozen {
         let value = values.places[place_id].value;
-        debug_assert!(
+        assert!(
             !matches!(shapes.shapes[value.shape].kind, ShapeKind::Union(_)),
             "freeze cannot visit untagged union shape",
         );
-        debug_assert!(
+        assert!(
             values
                 .place_atoms(shapes, place_id)
                 .iter()
