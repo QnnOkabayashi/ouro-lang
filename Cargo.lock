@@ -566,8 +566,6 @@ name = "parse_types"
 version = "0.0.0"
 dependencies = [
  "index_vec",
- "insta",
- "span",
  "tokenize_types",
 ]
 

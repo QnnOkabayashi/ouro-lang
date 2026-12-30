@@ -73,8 +73,8 @@ pub struct Nodes {
 }
 
 impl Nodes {
-    pub fn push(&mut self, token: TokenId, node_kind: Node) {
-        self.nodes.push(node_kind);
+    pub fn push(&mut self, token: TokenId, node: Node) {
+        self.nodes.push(node);
         self.tokens.push(token);
     }
 

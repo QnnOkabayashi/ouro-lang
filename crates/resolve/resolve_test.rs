@@ -14,20 +14,20 @@ fn pprint_name_resolve(input: &str) -> String {
 
     let mut out = String::new();
     let node_source = parse.nodes.source(&tokenize.spans, input);
-    for (node, &node_kind) in parse.nodes.nodes.iter_enumerated() {
-        write!(out, "{} {node_kind:?}", node.raw()).unwrap();
-        if node_kind.has_token() {
-            let string = node_source.text(node);
+    for (node_id, &node) in parse.nodes.nodes.iter_enumerated() {
+        write!(out, "{} {node:?}", node_id.raw()).unwrap();
+        if node.has_token() {
+            let string = node_source.text(node_id);
             write!(out, " {string:?}").unwrap();
         }
 
-        if let Node::Ident = node_kind {
+        if let Node::Ident = node {
             let opt_def = iter.next().expect("should align");
             write!(out, " -> {:?}", opt_def.target).unwrap();
         }
         writeln!(out).unwrap();
     }
-    assert!(iter.next().is_none(), "didn't consume all synrefs?");
+    assert!(iter.next().is_none(), "didn't consume all refs?");
     out
 }
 

@@ -174,26 +174,26 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    fn step(&mut self, node: NodeId, node_kind: Node, source: NodeSource<'a>) {
-        match node_kind {
+    fn step(&mut self, node_id: NodeId, node: Node, source: NodeSource<'a>) {
+        match node {
             Node::StructIdent | Node::FnIdent | Node::ConstIdent => {
-                self.open_item(node);
+                self.open_item(node_id);
             }
             Node::FnParamIdent | Node::LetIdent | Node::StructFieldIdent => {
-                self.push_local(node);
+                self.push_local(node_id);
             }
-            Node::Ident => self.push_ref(node, source),
+            Node::Ident => self.push_ref(node_id, source),
             Node::FileBegin
             | Node::StructBodyBegin
             | Node::FnParams
             | Node::Block
-            | Node::IfThen => self.open_scope(node),
+            | Node::IfThen => self.open_scope(node_id),
             Node::FileEnd | Node::BlockEnd => self.close_scope(source),
             Node::StructBodyEnd | Node::FnBodyEnd => {
                 self.close_scope(source);
-                self.close_item(node);
+                self.close_item(node_id);
             }
-            Node::ConstEnd => self.close_item(node),
+            Node::ConstEnd => self.close_item(node_id),
             _ => {}
         }
     }
@@ -202,8 +202,8 @@ impl<'a> Resolver<'a> {
 pub fn resolve(nodes: &Nodes, spans: &ByteSpans, source: &str) -> Resolve {
     let mut resolver = Resolver::default();
     let node_source = nodes.source(spans, source);
-    for (node, &node_kind) in nodes.nodes.iter_enumerated() {
-        resolver.step(node, node_kind, node_source);
+    for (node_id, &node) in nodes.nodes.iter_enumerated() {
+        resolver.step(node_id, node, node_source);
     }
     resolver.out
 }

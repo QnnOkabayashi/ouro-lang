@@ -5,12 +5,12 @@ fn pprint_tokenize(input: &str) -> String {
     let tokenize = tokenize(input);
     let mut output = String::new();
 
-    for (token, token_kind) in tokenize.tokens.iter_enumerated() {
+    for (token_id, token) in tokenize.tokens.iter_enumerated() {
         writeln!(
             &mut output,
             "{:?} {:?} ",
-            token_kind,
-            tokenize.spans.to_span(token),
+            token,
+            tokenize.spans.to_span(token_id),
         )
         .unwrap();
     }

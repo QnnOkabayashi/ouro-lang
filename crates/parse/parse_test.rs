@@ -7,12 +7,12 @@ fn pprint_parse_tree(input: &str) -> String {
     assert!(parse.ok.is_ok());
 
     let mut out = String::new();
-    for (node, &node_kind) in parse.nodes.nodes.iter_enumerated() {
+    for (node_id, &node) in parse.nodes.nodes.iter_enumerated() {
         use std::fmt::Write as _;
-        write!(out, "{node_kind:?}").unwrap();
+        write!(out, "{node:?}").unwrap();
 
-        if node_kind.has_token() {
-            let span = tokenize.spans.to_span(parse.nodes.tokens[node]);
+        if node.has_token() {
+            let span = tokenize.spans.to_span(parse.nodes.tokens[node_id]);
             let text = span.lookup(input);
             write!(out, " {text:?} {span:?}").unwrap();
         }

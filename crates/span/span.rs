@@ -25,22 +25,12 @@ index_vec::define_index_type! {
 
 index_vec::define_index_type! {
     #[derive(Default)]
-    pub struct Utf8Char = u32;
-}
-
-index_vec::define_index_type! {
-    #[derive(Default)]
     pub struct Utf16Char = u32;
 }
 
 impl Unit for Byte {
     fn len(s: &str) -> Delta<Self> {
         Delta::from_usize(s.len())
-    }
-}
-impl Unit for Utf8Char {
-    fn len(s: &str) -> Delta<Self> {
-        Delta::from_usize(s.chars().count())
     }
 }
 

@@ -8,8 +8,4 @@ path = "parse_types.rs"
 
 [dependencies]
 index_vec.workspace = true
-span.workspace = true
 tokenize_types.workspace = true
-
-[dev-dependencies]
-insta.workspace = true

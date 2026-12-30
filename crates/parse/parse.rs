@@ -90,7 +90,6 @@ impl<'a> Parser<'a> {
             self.cursor.skip_whitespace();
             if let Some(Token::Pub) = self.cursor.peek() {
                 self.nodes.push(self.cursor.advance_1(), Node::Pub);
-                self.cursor.skip_whitespace();
             }
             match self.cursor.peek() {
                 Some(Token::Fn) => self.parse_fn()?,
@@ -388,7 +387,6 @@ impl<'a> Parser<'a> {
         self.nodes.push(self.cursor.advance_1(), Node::BuiltinAt);
         self.nodes
             .push(self.cursor.eat(Token::Ident)?, Node::BuiltinIdent);
-        self.cursor.skip_whitespace();
         self.cursor.check(Token::OpenParen)?;
         self.parse_call_args()
     }
