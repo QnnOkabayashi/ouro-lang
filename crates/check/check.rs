@@ -6,8 +6,8 @@ use index_vec::{Delta, IndexVec, RangeIter};
 use layout::SymId;
 use parse_types::{Node, NodeId, NodeSource, Nodes};
 use resolve::{ItemId, Ref, RefTarget, Resolve};
-use shape::{Atom, AtomId, BuiltinType, ShapeId, ShapeMemberId, Shapes, Value};
-use sym::{Frozen, FrozenAtomId, Syms};
+use shape::{Atom, AtomId, Atoms, BuiltinType, ShapeId, ShapeMemberId, Shapes, Value};
+use sym::{Frozen, Syms};
 use tokenize_types::ByteSpans;
 use values::Values;
 
@@ -233,13 +233,13 @@ impl FnBuilder {
 pub struct Check {
     pub program: Program,
     pub items: IndexVec<ItemId, CheckedItem>,
-    pub error_atoms: IndexVec<ErrorAtomId, Atom>,
+    pub error_atoms: Atoms<Self>,
     pub errors: Vec<CheckError>,
 }
 
 impl Check {
     pub fn error_type_atoms(&self, ty: ErrorType) -> &[Atom] {
-        self.program.shapes.slice_atoms(&self.error_atoms, ty)
+        self.error_atoms.slice(&self.program.shapes, ty)
     }
 }
 
@@ -257,11 +257,7 @@ pub struct FnSig {
     pub body: FnId,
 }
 
-index_vec::define_index_type! {
-    pub struct ErrorAtomId = u32;
-}
-
-pub type ErrorType = Value<ErrorAtomId>;
+pub type ErrorType = Value<Check>;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum CheckError {
@@ -357,7 +353,7 @@ struct Checker<'a> {
     bool_ty: Frozen,
     i32_ty: Frozen,
     unit_ty: Frozen,
-    frozen_mark: FrozenAtomId,
+    frozen_mark: AtomId,
     out: Check,
 }
 
@@ -387,11 +383,7 @@ impl<'a> Checker<'a> {
     }
 
     fn emit_frozen(&mut self, val: Frozen) -> Delta<AtomId> {
-        let atoms = self
-            .out
-            .program
-            .shapes
-            .slice_atoms(&self.eval.syms.frozen, val);
+        let atoms = self.eval.syms.frozen.slice(&self.out.program.shapes, val);
         if let [Atom::Sym(sym)] = *atoms {
             return self.sym_offs[sym];
         }
@@ -428,10 +420,10 @@ impl<'a> Checker<'a> {
     }
 
     fn save_error_type(&mut self, ty: Frozen) -> ErrorType {
-        self.out
-            .program
-            .shapes
-            .extend_atoms(&self.eval.syms.frozen, &mut self.out.error_atoms, ty)
+        self.eval
+            .syms
+            .frozen
+            .copy_to(&self.out.program.shapes, &mut self.out.error_atoms, ty)
     }
 
     fn expect_type(&mut self, node: NodeId, expected: Frozen, actual: Frozen) -> Option<()> {
@@ -692,7 +684,7 @@ impl<'a> Checker<'a> {
         );
         self.sym_offs.clear();
         self.eval.syms.syms.clear();
-        self.eval.syms.frozen.truncate(self.frozen_mark);
+        self.eval.syms.frozen.atoms.truncate(self.frozen_mark);
     }
 }
 
@@ -704,11 +696,8 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
     let type_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::Type));
     let bool_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::Bool));
     let i32_ty = syms.push_atom(&program.shapes, atom_shape, Atom::Type(BuiltinType::I32));
-    let unit_ty = Frozen {
-        shape: unit_shape,
-        start: syms.frozen.next_idx(),
-    };
-    let frozen_mark = syms.frozen.next_idx();
+    let unit_ty = Frozen::new(unit_shape, syms.frozen.atoms.next_idx());
+    let frozen_mark = syms.frozen.atoms.next_idx();
     let topo = topo_sort(resolve);
 
     let mut checker = Checker {
@@ -735,7 +724,7 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
         out: Check {
             program,
             items: IndexVec::from_elem(CheckedItem::Unchecked, resolve.items.len()),
-            error_atoms: IndexVec::new(),
+            error_atoms: Atoms::new(),
             errors: topo.cycles.into_iter().map(CheckError::Cycle).collect(),
         },
     };

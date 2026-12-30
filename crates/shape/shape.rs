@@ -1,6 +1,8 @@
+use std::fmt;
+use std::marker::PhantomData;
 use std::range::Range;
 
-use index_vec::{Delta, Idx, IndexVec};
+use index_vec::{Delta, IndexVec};
 use layout::SymId;
 use resolve::ItemId;
 
@@ -76,44 +78,134 @@ impl Shapes {
         })
     }
 
-    pub fn slice_atoms<'a, I: Idx>(
-        &self,
-        atoms: &'a IndexVec<I, Atom>,
-        value: Value<I>,
-    ) -> &'a [Atom] {
-        let end =
-            I::from_usize(value.start.index() + self.shapes[value.shape].atom_count.to_usize());
-        &atoms[value.start..end]
+    pub fn project<O>(&self, value: Value<O>, member_off: Delta<ShapeMemberId>) -> Value<O> {
+        let members = match self.shapes[value.shape].kind {
+            ShapeKind::Product(members) | ShapeKind::Union(members) => members,
+            ShapeKind::Atom => unreachable!("project requires a product or union shape"),
+        };
+        let member = *self.members[members]
+            .get(member_off.to_usize())
+            .expect("member_off out of bounds for shape");
+        Value::new(member.shape, value.start + member.atom_off)
     }
 
-    pub fn slice_atoms_mut<'a, I: Idx>(
-        &self,
-        atoms: &'a mut IndexVec<I, Atom>,
-        value: Value<I>,
-    ) -> &'a mut [Atom] {
-        let end =
-            I::from_usize(value.start.index() + self.shapes[value.shape].atom_count.to_usize());
-        &mut atoms[value.start..end]
+    pub fn range<O>(&self, value: Value<O>) -> Range<AtomId> {
+        (value.start..value.start + self.shapes[value.shape].atom_count).into()
+    }
+}
+
+pub struct Atoms<Owner> {
+    pub atoms: IndexVec<AtomId, Atom>,
+    _owner: PhantomData<fn() -> Owner>,
+}
+
+impl<O> Atoms<O> {
+    pub fn new() -> Self {
+        Self {
+            atoms: IndexVec::new(),
+            _owner: PhantomData,
+        }
     }
 
-    pub fn extend_atoms<Src: Idx, Dst: Idx>(
+    pub fn len(&self) -> usize {
+        self.atoms.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.atoms.is_empty()
+    }
+
+    pub fn slice(&self, shapes: &Shapes, value: Value<O>) -> &[Atom] {
+        &self.atoms[shapes.range(value)]
+    }
+
+    pub fn slice_mut(&mut self, shapes: &Shapes, value: Value<O>) -> &mut [Atom] {
+        &mut self.atoms[shapes.range(value)]
+    }
+
+    pub fn read_atom(&self, shapes: &Shapes, value: Value<O>) -> Option<Atom> {
+        (shapes.shapes[value.shape].kind == ShapeKind::Atom).then(|| self.atoms[value.start])
+    }
+
+    pub fn copy_to<Dst>(
         &self,
-        src: &IndexVec<Src, Atom>,
-        dst: &mut IndexVec<Dst, Atom>,
-        value: Value<Src>,
+        shapes: &Shapes,
+        dst: &mut Atoms<Dst>,
+        value: Value<O>,
     ) -> Value<Dst> {
-        let start = dst.extend_from_slice(self.slice_atoms(src, value)).start;
-        Value {
-            shape: value.shape,
+        let start = dst.atoms.extend_from_slice(self.slice(shapes, value)).start;
+        Value::new(value.shape, start)
+    }
+
+    pub fn copy_into<Dst>(
+        &self,
+        shapes: &Shapes,
+        dst: &mut Atoms<Dst>,
+        dst_val: Value<Dst>,
+        src_val: Value<O>,
+    ) {
+        let src_atoms = self.slice(shapes, src_val);
+        let dst_atoms = dst.slice_mut(shapes, dst_val);
+        assert_eq!(
+            dst_atoms.len(),
+            src_atoms.len(),
+            "copy_into requires matching atom counts",
+        );
+        dst_atoms.copy_from_slice(src_atoms);
+    }
+}
+
+impl<O> Default for Atoms<O> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<O> fmt::Debug for Atoms<O> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.atoms.fmt(f)
+    }
+}
+
+pub struct Value<Owner> {
+    pub shape: ShapeId,
+    pub start: AtomId,
+    _owner: PhantomData<fn() -> Owner>,
+}
+
+impl<O> Value<O> {
+    pub const fn new(shape: ShapeId, start: AtomId) -> Self {
+        Self {
+            shape,
             start,
+            _owner: PhantomData,
         }
     }
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct Value<I> {
-    pub shape: ShapeId,
-    pub start: I,
+impl<O> Copy for Value<O> {}
+
+impl<O> Clone for Value<O> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<O> PartialEq for Value<O> {
+    fn eq(&self, other: &Self) -> bool {
+        self.shape == other.shape && self.start == other.start
+    }
+}
+
+impl<O> Eq for Value<O> {}
+
+impl<O> fmt::Debug for Value<O> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Value")
+            .field("shape", &self.shape)
+            .field("start", &self.start)
+            .finish()
+    }
 }
 
 index_vec::define_index_type! {
