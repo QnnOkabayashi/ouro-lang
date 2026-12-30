@@ -78,6 +78,13 @@ impl Shapes {
         })
     }
 
+    pub fn product_members(&self, shape: ShapeId) -> &[ShapeMember] {
+        let ShapeKind::Product(members) = self.shapes[shape].kind else {
+            unreachable!("product_members requires a product shape");
+        };
+        &self.members[members]
+    }
+
     pub fn project<O>(&self, value: Value<O>, member_off: Delta<ShapeMemberId>) -> Value<O> {
         let members = match self.shapes[value.shape].kind {
             ShapeKind::Product(members) | ShapeKind::Union(members) => members,
@@ -160,6 +167,39 @@ impl<O> Atoms<O> {
     ) -> Value<O> {
         let start = self.raw.extend_from_slice(src.slice(shapes, value)).start;
         Value::new(value.shape, start)
+    }
+
+    pub fn push_product(
+        &mut self,
+        shapes: &Shapes,
+        shape: ShapeId,
+        fields: impl IntoIterator<Item = Value<O>>,
+    ) -> Value<O> {
+        let members = shapes.product_members(shape);
+        let start = self
+            .raw
+            .extend_n(Atom::Uninit, shapes.shapes[shape].atom_count)
+            .start;
+        let mut count = 0;
+        for (i, field) in fields.into_iter().enumerate() {
+            let member = members[i];
+            assert_eq!(
+                field.shape, member.shape,
+                "push_product field shape must match product member",
+            );
+            let field_atoms = shapes.shapes[field.shape].atom_count;
+            self.raw.copy_within(
+                field.start..field.start + field_atoms,
+                start + member.atom_off,
+            );
+            count += 1;
+        }
+        assert_eq!(
+            count,
+            members.len(),
+            "push_product field count must match product shape",
+        );
+        Value::new(shape, start)
     }
 
     pub fn copy_from<Src>(

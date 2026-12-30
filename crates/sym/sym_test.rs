@@ -73,6 +73,23 @@ fn freeze_eq_and_clear() {
     assert_ne!(thawed_a, thawed_b);
     let pair_frozen = syms.freeze(&shapes, &stack, pair_dst);
     assert!(syms.eq(&shapes, pair_vars, pair_frozen));
+    let proj_a = shapes.project(pair_frozen, Delta::from_raw(0));
+    let proj_b = shapes.project(pair_frozen, Delta::from_raw(1));
+    assert_eq!(syms.read_atom(&shapes, proj_a), thawed_a);
+    assert_eq!(syms.read_atom(&shapes, proj_b), thawed_b);
+    let rebuilt = syms.atoms.push_product(&shapes, pair, [proj_a, proj_b]);
+    assert!(syms.eq(&shapes, rebuilt, pair_frozen));
+
+    let unit = shapes.push_product(&[]);
+    let with_unit = shapes.push_product(&[unit, i32_shape]);
+    let unit_val = syms.push_vars(&shapes, unit);
+    let wrapped = syms
+        .atoms
+        .push_product(&shapes, with_unit, [unit_val, proj_b]);
+    assert_eq!(
+        syms.read_atom(&shapes, shapes.project(wrapped, Delta::from_raw(1))),
+        thawed_b
+    );
 
     let ty_frozen = syms.push_atom(&shapes, type_shape, Atom::Type(BuiltinType::I32));
     let ty = stack.alloc_frame(&shapes, type_shape);
