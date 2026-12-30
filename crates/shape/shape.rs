@@ -127,6 +127,31 @@ impl<O> Atoms<O> {
         (shapes.shapes[value.shape].kind == ShapeKind::Atom).then(|| self.raw[value.start])
     }
 
+    pub fn read_bool(&self, shapes: &Shapes, value: Value<O>) -> Option<bool> {
+        match self.read_atom(shapes, value)? {
+            Atom::Bool(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn read_i32(&self, shapes: &Shapes, value: Value<O>) -> Option<i32> {
+        match self.read_atom(shapes, value)? {
+            Atom::I32(n) => Some(n),
+            _ => None,
+        }
+    }
+
+    pub fn read_builtin_type(&self, shapes: &Shapes, value: Value<O>) -> Option<BuiltinType> {
+        match self.read_atom(shapes, value)? {
+            Atom::Type(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
+    pub fn is_concrete(&self, shapes: &Shapes, value: Value<O>) -> bool {
+        self.slice(shapes, value).iter().all(|a| a.is_concrete())
+    }
+
     pub fn copy_to<Dst>(
         &self,
         shapes: &Shapes,

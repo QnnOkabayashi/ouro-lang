@@ -809,7 +809,6 @@ name = "stack"
 version = "0.0.0"
 dependencies = [
  "index_vec",
- "resolve",
  "shape",
 ]
 

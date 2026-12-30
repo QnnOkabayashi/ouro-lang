@@ -322,7 +322,7 @@ impl Eval {
         let frame = self.stack.alloc_frame(&program.shapes, fn_def.frame_shape);
         let mut member = Delta::ZERO;
         for arg in args {
-            let slot = self.stack.project(&program.shapes, frame, member);
+            let slot = program.shapes.project(frame, member);
             self.syms.thaw(&program.shapes, &mut self.stack, slot, arg);
             member += Delta::ONE;
         }

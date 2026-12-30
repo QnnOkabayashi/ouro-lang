@@ -75,10 +75,10 @@ fn call_id_and_reuse_union_callee_slots() {
     evaluator.eval(&program, &mut stack, main_fn, root, out);
 
     assert_eq!(stack.atoms.len(), 6);
-    let out_a = stack.project(&program.shapes, out, Delta::from_raw(0));
-    let out_b = stack.project(&program.shapes, out, Delta::from_raw(1));
-    assert_eq!(stack.read_i32(&program.shapes, out_a), Some(10));
-    assert_eq!(stack.read_i32(&program.shapes, out_b), Some(42));
+    let out_a = program.shapes.project(out, Delta::from_raw(0));
+    let out_b = program.shapes.project(out, Delta::from_raw(1));
+    assert_eq!(stack.atoms.read_i32(&program.shapes, out_a), Some(10));
+    assert_eq!(stack.atoms.read_i32(&program.shapes, out_b), Some(42));
 
     stack.free_frame(&program.shapes, root);
     stack.free_frame(&program.shapes, out);
@@ -137,11 +137,11 @@ fn nested_calls_unit_fn_and_evaluator_reuse() {
     for n in [7, 99] {
         let out = stack.alloc_frame(&program.shapes, atom);
         let root = stack.alloc_frame(&program.shapes, mid_frame);
-        let root_arg = stack.project(&program.shapes, root, Delta::from_raw(1));
+        let root_arg = program.shapes.project(root, Delta::from_raw(1));
         stack.write_atom(&program.shapes, root_arg, Atom::I32(n));
 
         evaluator.eval(&program, &mut stack, mid_fn, root, out);
-        assert_eq!(stack.read_i32(&program.shapes, out), Some(n));
+        assert_eq!(stack.atoms.read_i32(&program.shapes, out), Some(n));
 
         stack.free_frame(&program.shapes, root);
         stack.free_frame(&program.shapes, out);

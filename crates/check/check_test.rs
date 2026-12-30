@@ -162,12 +162,12 @@ fn checks_and_evaluates_zero_arg_fns() {
     };
     let out = eval_zero_arg(&checked.program, &mut stack, answer_sig.ret_ty);
     assert_eq!(
-        stack.read_builtin_type(&checked.program.shapes, out),
+        stack.atoms.read_builtin_type(&checked.program.shapes, out),
         Some(BuiltinType::I32)
     );
     stack.free_frame(&checked.program.shapes, out);
     let out = eval_zero_arg(&checked.program, &mut stack, answer_sig.body);
-    assert_eq!(stack.read_i32(&checked.program.shapes, out), Some(42));
+    assert_eq!(stack.atoms.read_i32(&checked.program.shapes, out), Some(42));
     stack.free_frame(&checked.program.shapes, out);
 
     let CheckedItem::Fn(flag_sig) = checked.items[ItemId::from_raw(1)] else {
@@ -175,19 +175,25 @@ fn checks_and_evaluates_zero_arg_fns() {
     };
     let out = eval_zero_arg(&checked.program, &mut stack, flag_sig.ret_ty);
     assert_eq!(
-        stack.read_builtin_type(&checked.program.shapes, out),
+        stack.atoms.read_builtin_type(&checked.program.shapes, out),
         Some(BuiltinType::Bool)
     );
     stack.free_frame(&checked.program.shapes, out);
     let out = eval_zero_arg(&checked.program, &mut stack, flag_sig.body);
-    assert_eq!(stack.read_bool(&checked.program.shapes, out), Some(true));
+    assert_eq!(
+        stack.atoms.read_bool(&checked.program.shapes, out),
+        Some(true)
+    );
     stack.free_frame(&checked.program.shapes, out);
 
     let CheckedItem::Fn(off_sig) = checked.items[ItemId::from_raw(2)] else {
         panic!("expected checked fn");
     };
     let out = eval_zero_arg(&checked.program, &mut stack, off_sig.body);
-    assert_eq!(stack.read_bool(&checked.program.shapes, out), Some(false));
+    assert_eq!(
+        stack.atoms.read_bool(&checked.program.shapes, out),
+        Some(false)
+    );
     stack.free_frame(&checked.program.shapes, out);
 
     let CheckedItem::Fn(int_ty_sig) = checked.items[ItemId::from_raw(3)] else {
@@ -195,13 +201,13 @@ fn checks_and_evaluates_zero_arg_fns() {
     };
     let out = eval_zero_arg(&checked.program, &mut stack, int_ty_sig.ret_ty);
     assert_eq!(
-        stack.read_builtin_type(&checked.program.shapes, out),
+        stack.atoms.read_builtin_type(&checked.program.shapes, out),
         Some(BuiltinType::Type)
     );
     stack.free_frame(&checked.program.shapes, out);
     let out = eval_zero_arg(&checked.program, &mut stack, int_ty_sig.body);
     assert_eq!(
-        stack.read_builtin_type(&checked.program.shapes, out),
+        stack.atoms.read_builtin_type(&checked.program.shapes, out),
         Some(BuiltinType::I32)
     );
     stack.free_frame(&checked.program.shapes, out);
@@ -302,12 +308,12 @@ fn checks_fn_params_and_dependent_param_types() {
     let id_body = checked.program.fns[id_sig.body];
     let out = stack.alloc_frame(&checked.program.shapes, id_body.ret_shape);
     let root = stack.alloc_frame(&checked.program.shapes, id_body.frame_shape);
-    let p_t = stack.project(&checked.program.shapes, root, Delta::from_raw(0));
-    let p_x = stack.project(&checked.program.shapes, root, Delta::from_raw(1));
+    let p_t = checked.program.shapes.project(root, Delta::from_raw(0));
+    let p_x = checked.program.shapes.project(root, Delta::from_raw(1));
     stack.write_atom(&checked.program.shapes, p_t, Atom::Type(BuiltinType::I32));
     stack.write_atom(&checked.program.shapes, p_x, Atom::I32(42));
     evaluator.eval(&checked.program, &mut stack, id_sig.body, root, out);
-    assert_eq!(stack.read_i32(&checked.program.shapes, out), Some(42));
+    assert_eq!(stack.atoms.read_i32(&checked.program.shapes, out), Some(42));
     stack.free_frame(&checked.program.shapes, root);
     stack.free_frame(&checked.program.shapes, out);
 
@@ -351,14 +357,17 @@ fn rung1_id_checks_and_evaluates() {
         panic!("expected checked fn");
     };
     let out = eval_zero_arg(&checked.program, &mut stack, main_sig.body);
-    assert_eq!(stack.read_i32(&checked.program.shapes, out), Some(42));
+    assert_eq!(stack.atoms.read_i32(&checked.program.shapes, out), Some(42));
     stack.free_frame(&checked.program.shapes, out);
 
     let CheckedItem::Fn(flag_sig) = checked.items[ItemId::from_raw(2)] else {
         panic!("expected checked fn");
     };
     let out = eval_zero_arg(&checked.program, &mut stack, flag_sig.body);
-    assert_eq!(stack.read_bool(&checked.program.shapes, out), Some(true));
+    assert_eq!(
+        stack.atoms.read_bool(&checked.program.shapes, out),
+        Some(true)
+    );
     stack.free_frame(&checked.program.shapes, out);
 }
 
@@ -395,7 +404,7 @@ fn rung1_polymorphic_forwarding_and_type_level_call() {
         panic!("expected checked fn");
     };
     let out = eval_zero_arg(&checked.program, &mut stack, sig.body);
-    assert_eq!(stack.read_i32(&checked.program.shapes, out), Some(42));
+    assert_eq!(stack.atoms.read_i32(&checked.program.shapes, out), Some(42));
     stack.free_frame(&checked.program.shapes, out);
 }
 
@@ -460,7 +469,7 @@ fn call_error_cases() {
     let mut stack = Stack::default();
     let out = eval_zero_arg(&error_then_valid.program, &mut stack, ok_sig.body);
     assert_eq!(
-        stack.read_i32(&error_then_valid.program.shapes, out),
+        stack.atoms.read_i32(&error_then_valid.program.shapes, out),
         Some(7)
     );
     stack.free_frame(&error_then_valid.program.shapes, out);
@@ -489,6 +498,6 @@ fn liveness_drops_dead_insts() {
     assert_eq!(checked.program.insts[main_body.insts].len(), 2);
     let mut stack = Stack::default();
     let out = eval_zero_arg(&checked.program, &mut stack, main_sig.body);
-    assert_eq!(stack.read_i32(&checked.program.shapes, out), Some(42));
+    assert_eq!(stack.atoms.read_i32(&checked.program.shapes, out), Some(42));
     stack.free_frame(&checked.program.shapes, out);
 }

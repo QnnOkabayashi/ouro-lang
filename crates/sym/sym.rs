@@ -51,7 +51,8 @@ impl Syms {
         );
         assert!(
             stack
-                .value_atoms(shapes, value)
+                .atoms
+                .slice(shapes, value)
                 .iter()
                 .all(|a| *a != Atom::Uninit),
             "freeze requires initialized atoms",
