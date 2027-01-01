@@ -64,6 +64,25 @@ fn orders_dag_bottom_up() {
 }
 
 #[test]
+fn nested_fn_referencing_enclosing_struct_is_not_a_cycle() {
+    let out = sort_source(
+        "
+        struct Outer {
+            x: i32,
+            fn make(v: i32) Outer { Outer(v) }
+        }
+        ",
+    );
+    assert_eq!(
+        out,
+        TopoOrder {
+            order: vec![ItemId::from_raw(0), ItemId::from_raw(1)],
+            cycles: vec![],
+        }
+    );
+}
+
+#[test]
 fn detects_self_recursion_and_keeps_acyclic_items() {
     let out = sort_source(
         "

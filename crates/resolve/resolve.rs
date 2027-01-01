@@ -1,4 +1,4 @@
-use index_vec::{Delta, IndexVec, MaxOr};
+use index_vec::{Delta, Idx, IndexSlice, IndexVec, MaxOr};
 use parse_types::{Node, NodeId, NodeSource, Nodes};
 use std::collections::HashMap;
 use std::range::Range;
@@ -29,9 +29,9 @@ impl RefTarget {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct Item {
-    pub nodes: Range<NodeId>,
-    pub refs: Range<RefId>,
+pub struct ItemLinks {
+    pub first_child: MaxOr<ItemId>,
+    pub next_sibling: MaxOr<ItemId>,
 }
 
 #[derive(Debug)]
@@ -40,14 +40,19 @@ pub struct Ref {
     pub next: MaxOr<RefId>,
 }
 
+#[derive(Copy, Clone)]
 enum StackEntry {
-    Open { prev_scope_start: NodeId },
-    Def { def_node: NodeId, kind: DefKind },
-}
-
-enum DefKind {
-    Item(ItemId),
-    Local { prev_scope_start: NodeId },
+    Open {
+        prev_scope_start: NodeId,
+    },
+    Item {
+        item: ItemId,
+        prev_item: MaxOr<ItemId>,
+    },
+    Local {
+        def_node: NodeId,
+        prev_scope_start: NodeId,
+    },
 }
 
 #[derive(Default)]
@@ -60,6 +65,8 @@ struct DedupEntry {
 struct Resolver<'a> {
     scope_start: NodeId,
     local_depth: u32,
+    cur_item: MaxOr<ItemId>,
+    last_child: MaxOr<ItemId>,
     stack: Vec<StackEntry>,
     dedup: HashMap<&'a str, DedupEntry>,
     out: Resolve,
@@ -68,34 +75,45 @@ struct Resolver<'a> {
 impl<'a> Resolver<'a> {
     fn open_item(&mut self, node: NodeId) {
         let ref_start = self.out.refs.next_idx();
-        let item = self.out.items.push(Item {
-            nodes: (node..node).into(),
-            refs: (ref_start..ref_start).into(),
+        let item = self.out.item_node_ranges.push((node..node).into());
+        self.out.item_ref_ranges.push((ref_start..ref_start).into());
+        self.out.item_links.push(ItemLinks {
+            first_child: MaxOr::max(),
+            next_sibling: MaxOr::max(),
         });
-        self.stack.push(StackEntry::Def {
-            def_node: node,
-            kind: DefKind::Item(item),
+        if let Some(parent) = self.cur_item.into_non_max() {
+            match self.last_child.into_non_max() {
+                Some(prev) => self.out.item_links[prev].next_sibling = MaxOr::new(item),
+                None => self.out.item_links[parent].first_child = MaxOr::new(item),
+            }
+        }
+        self.stack.push(StackEntry::Item {
+            item,
+            prev_item: self.cur_item,
         });
+        self.cur_item = MaxOr::new(item);
+        self.last_child = MaxOr::max();
     }
 
     fn close_item(&mut self, node: NodeId) {
-        let Some(&StackEntry::Def {
-            kind: DefKind::Item(item),
-            ..
-        }) = self.stack.last()
-        else {
-            unreachable!("item end without matching item on stack");
+        let Some(&StackEntry::Item { item, prev_item }) = self.stack.last() else {
+            unreachable!("item end without matching open item");
         };
-        self.out.items[item].nodes.end = node + Delta::ONE;
-        self.out.items[item].refs.end = self.out.refs.next_idx();
+        assert_eq!(
+            self.cur_item.into_non_max(),
+            Some(item),
+            "stack top must match currently open item",
+        );
+        self.out.item_node_ranges[item].end = node + Delta::ONE;
+        self.out.item_ref_ranges[item].end = self.out.refs.next_idx();
+        self.cur_item = prev_item;
+        self.last_child = MaxOr::new(item);
     }
 
     fn push_local(&mut self, node: NodeId) {
-        self.stack.push(StackEntry::Def {
+        self.stack.push(StackEntry::Local {
             def_node: node,
-            kind: DefKind::Local {
-                prev_scope_start: self.scope_start,
-            },
+            prev_scope_start: self.scope_start,
         });
         self.scope_start = node;
         self.local_depth += 1;
@@ -120,29 +138,40 @@ impl<'a> Resolver<'a> {
 
     fn close_scope(&mut self, source: NodeSource<'a>) {
         loop {
-            let (def_node, def_kind) = match self.stack.pop().expect(
+            let entry = self.stack.pop().expect(
                 "shouldn't run out of elements because we stop as soon as we hit matching open",
-            ) {
+            );
+            let (def_node, target) = match entry {
                 StackEntry::Open { prev_scope_start } => {
                     self.scope_start = prev_scope_start;
                     break;
                 }
-                StackEntry::Def { def_node, kind } => (def_node, kind),
+                StackEntry::Item { item, .. } => {
+                    let def_node = self.out.item_node_ranges[item].start;
+                    (def_node, RefTarget::Item { def_node, item })
+                }
+                StackEntry::Local { def_node, .. } => (
+                    def_node,
+                    RefTarget::Local {
+                        def_node,
+                        slot: self.local_depth - 1,
+                    },
+                ),
             };
 
-            let entry = self.dedup.entry(source.text(def_node)).or_default();
+            let dedup = self.dedup.entry(source.text(def_node)).or_default();
 
-            if let DefKind::Item(item) = def_kind {
-                if entry.last_scope.into_non_max() == Some(self.scope_start) {
+            if let StackEntry::Item { item, .. } = entry {
+                if dedup.last_scope.into_non_max() == Some(self.scope_start) {
                     self.out.duplicates.push(item);
                     continue;
                 }
-                entry.last_scope = MaxOr::new(self.scope_start);
+                dedup.last_scope = MaxOr::new(self.scope_start);
             }
 
-            let first_ref = entry.head;
+            let first_ref = dedup.head;
             let mut last_ref = MaxOr::max();
-            while let Some(head_ref) = entry.head.into_non_max() {
+            while let Some(head_ref) = dedup.head.into_non_max() {
                 let RefTarget::Unresolved {
                     scope_start: ref_scope_start,
                 } = self.out.refs[head_ref].target
@@ -152,20 +181,17 @@ impl<'a> Resolver<'a> {
                 if ref_scope_start < self.scope_start {
                     break;
                 }
-                self.out.refs[head_ref].target = match def_kind {
-                    DefKind::Item(item) => RefTarget::Item { def_node, item },
-                    DefKind::Local { .. } => RefTarget::Local {
-                        def_node,
-                        slot: self.local_depth - 1,
-                    },
-                };
-                entry.head = self.out.refs[head_ref].next;
+                self.out.refs[head_ref].target = target;
+                dedup.head = self.out.refs[head_ref].next;
                 last_ref = MaxOr::new(head_ref);
             }
             if let Some(last_ref) = last_ref.into_non_max() {
                 self.out.refs[last_ref].next = first_ref;
             }
-            if let DefKind::Local { prev_scope_start } = def_kind {
+            if let StackEntry::Local {
+                prev_scope_start, ..
+            } = entry
+            {
                 self.scope_start = prev_scope_start;
                 self.local_depth -= 1;
             }
@@ -209,6 +235,63 @@ pub fn resolve(nodes: &Nodes, spans: &ByteSpans, source: &str) -> Resolve {
 #[derive(Debug, Default)]
 pub struct Resolve {
     pub refs: IndexVec<RefId, Ref>,
-    pub items: IndexVec<ItemId, Item>,
+    pub item_node_ranges: IndexVec<ItemId, Range<NodeId>>,
+    pub item_ref_ranges: IndexVec<ItemId, Range<RefId>>,
+    pub item_links: IndexVec<ItemId, ItemLinks>,
     pub duplicates: Vec<ItemId>,
+}
+
+impl Resolve {
+    pub fn item_nodes(&self, item: ItemId) -> ItemIter<'_, NodeId> {
+        ItemIter::new(&self.item_node_ranges[..], &self.item_links[..], item)
+    }
+
+    pub fn item_refs(&self, item: ItemId) -> ItemIter<'_, RefId> {
+        ItemIter::new(&self.item_ref_ranges[..], &self.item_links[..], item)
+    }
+}
+
+pub struct ItemIter<'a, I> {
+    ranges: &'a IndexSlice<ItemId, Range<I>>,
+    links: &'a IndexSlice<ItemId, ItemLinks>,
+    range: Range<I>,
+    next_child: MaxOr<ItemId>,
+}
+
+impl<'a, I: Copy> ItemIter<'a, I> {
+    fn new(
+        ranges: &'a IndexSlice<ItemId, Range<I>>,
+        links: &'a IndexSlice<ItemId, ItemLinks>,
+        item: ItemId,
+    ) -> Self {
+        Self {
+            ranges,
+            links,
+            range: ranges[item],
+            next_child: links[item].first_child,
+        }
+    }
+}
+
+impl<I: Idx> Iterator for ItemIter<'_, I> {
+    type Item = I;
+
+    fn next(&mut self) -> Option<I> {
+        while let Some(child) = self.next_child.into_non_max() {
+            let child_range = self.ranges[child];
+            if self.range.start.index() < child_range.start.index() {
+                break;
+            }
+            self.range.start = child_range.end;
+            self.next_child = self.links[child].next_sibling;
+        }
+        let start = self.range.start.index();
+        if start < self.range.end.index() {
+            let id = self.range.start;
+            self.range.start = I::from_usize(start + 1);
+            Some(id)
+        } else {
+            None
+        }
+    }
 }

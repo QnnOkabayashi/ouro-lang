@@ -1,11 +1,10 @@
 use std::range::Range;
-use std::slice::Iter;
 
 use eval::{Evaluator, FnId, Inst, Program};
 use index_vec::{Delta, IndexVec, RangeIter};
 use layout::SymId;
 use parse_types::{Node, NodeId, NodeSource, Nodes};
-use resolve::{ItemId, Ref, RefTarget, Resolve};
+use resolve::{ItemId, ItemIter, RefId, RefTarget, Resolve};
 use shape::{Atom, AtomId, Atoms, BuiltinType, ShapeId, ShapeMemberId, Shapes, Value};
 use stack::Stack;
 use sym::Syms;
@@ -28,7 +27,7 @@ enum State {
 
 struct Frame<'a> {
     item: ItemId,
-    refs: Iter<'a, Ref>,
+    refs: ItemIter<'a, RefId>,
     blocked: bool,
 }
 
@@ -44,7 +43,7 @@ impl<'a> TopoSorter<'a> {
         self.state[item] = State::Visiting;
         self.stack.push(Frame {
             item,
-            refs: self.resolve.refs[self.resolve.items[item].refs].iter(),
+            refs: self.resolve.item_refs(item),
             blocked: false,
         });
     }
@@ -79,11 +78,11 @@ impl<'a> TopoSorter<'a> {
     fn visit(&mut self, root: ItemId) {
         self.push(root);
         while let Some(frame) = self.stack.last_mut() {
-            let Some(r) = frame.refs.next() else {
+            let Some(ref_id) = frame.refs.next() else {
                 self.finish();
                 continue;
             };
-            let RefTarget::Item { item: dep, .. } = r.target else {
+            let RefTarget::Item { item: dep, .. } = self.resolve.refs[ref_id].target else {
                 continue;
             };
             match self.state[dep] {
@@ -99,11 +98,11 @@ impl<'a> TopoSorter<'a> {
 pub fn topo_sort(resolve: &Resolve) -> TopoOrder {
     let mut sorter = TopoSorter {
         resolve,
-        state: IndexVec::from_elem(State::Unvisited, resolve.items.len()),
+        state: IndexVec::from_elem(State::Unvisited, resolve.item_node_ranges.len()),
         stack: Vec::new(),
         out: TopoOrder::default(),
     };
-    for root in resolve.items.indices() {
+    for root in resolve.item_node_ranges.indices() {
         if sorter.state[root] == State::Unvisited {
             sorter.visit(root);
         }
@@ -581,8 +580,7 @@ impl<'a> Checker<'a> {
     }
 
     fn check_fn_inner(&mut self, item: ItemId) -> Option<FnSig> {
-        let item_data = self.resolve.items[item];
-        let mut refs = self.resolve.refs[item_data.refs].iter();
+        let mut refs = self.resolve.item_refs(item);
 
         self.params.clear();
         self.exprs.clear();
@@ -593,11 +591,11 @@ impl<'a> Checker<'a> {
         let mut ret_ty_fn: Option<FnId> = None;
         let mut ret_ty_val = self.unit_ty;
 
-        for node in RangeIter(item_data.nodes) {
+        for node in self.resolve.item_nodes(item) {
             match self.nodes.nodes[node] {
                 Node::Ident => {
-                    let r = refs.next().expect("ident must align with resolve refs");
-                    self.check_ident(node, r.target)?;
+                    let ref_id = refs.next().expect("ident must align with resolve refs");
+                    self.check_ident(node, self.resolve.refs[ref_id].target)?;
                 }
                 Node::IntLit => match self.source.text(node).parse() {
                     Ok(n) => self.push_atom(node, Atom::I32(n), self.i32_ty),
@@ -724,14 +722,14 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
         atoms_mark,
         out: Check {
             program,
-            items: IndexVec::from_elem(CheckedItem::Unchecked, resolve.items.len()),
+            items: IndexVec::from_elem(CheckedItem::Unchecked, resolve.item_node_ranges.len()),
             error_atoms: Atoms::new(),
             errors: topo.cycles.into_iter().map(CheckError::Cycle).collect(),
         },
     };
 
     for item in topo.order {
-        if nodes.nodes[resolve.items[item].nodes.start] == Node::FnIdent {
+        if nodes.nodes[resolve.item_node_ranges[item].start] == Node::FnIdent {
             checker.check_fn(item);
         }
     }

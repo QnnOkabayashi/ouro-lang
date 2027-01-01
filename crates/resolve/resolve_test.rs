@@ -161,38 +161,122 @@ fn test_item_node_and_ref_ranges() {
     parsed.ok.as_ref().unwrap();
     let res = resolve(&parsed.nodes, &tokenized.spans, input);
 
-    assert_eq!(res.items.len(), 3);
-    for item in res.items.indices() {
-        let data = res.items[item];
-        let ident_count = parsed.nodes.nodes[data.nodes]
-            .iter()
-            .filter(|&&k| k == Node::Ident)
+    assert_eq!(res.item_node_ranges.len(), 3);
+    for item in res.item_node_ranges.indices() {
+        let ident_count = res
+            .item_nodes(item)
+            .filter(|&n| parsed.nodes.nodes[n] == Node::Ident)
             .count();
-        assert_eq!((data.refs.end - data.refs.start).to_usize(), ident_count);
+        assert_eq!(res.item_refs(item).count(), ident_count);
     }
 
     assert_eq!(
-        parsed.nodes.nodes[res.items[ItemId::from_raw(0)].nodes.start],
+        parsed.nodes.nodes[res.item_node_ranges[ItemId::from_raw(0)].start],
         Node::ConstIdent
     );
     assert_eq!(
-        parsed.nodes.nodes[res.items[ItemId::from_raw(1)].nodes.start],
+        parsed.nodes.nodes[res.item_node_ranges[ItemId::from_raw(1)].start],
         Node::ConstIdent
     );
     assert_eq!(
-        parsed.nodes.nodes[res.items[ItemId::from_raw(2)].nodes.start],
+        parsed.nodes.nodes[res.item_node_ranges[ItemId::from_raw(2)].start],
         Node::FnIdent
     );
     assert_eq!(
-        res.items[ItemId::from_raw(0)].refs,
+        res.item_ref_ranges[ItemId::from_raw(0)],
         (RefId::from_raw(0)..RefId::from_raw(2)).into()
     );
     assert_eq!(
-        res.items[ItemId::from_raw(1)].refs,
+        res.item_ref_ranges[ItemId::from_raw(1)],
         (RefId::from_raw(2)..RefId::from_raw(5)).into()
     );
     assert_eq!(
-        res.items[ItemId::from_raw(2)].refs,
+        res.item_ref_ranges[ItemId::from_raw(2)],
         (RefId::from_raw(5)..RefId::from_raw(9)).into()
     );
+
+    let nested_src = "\
+        struct Outer { \
+            a: i32, \
+            struct Empty {} \
+            struct A { \
+                struct A1 { x: i32 } \
+                const K = 1; \
+            } \
+            b: A, \
+            struct B { y: i32 } \
+            fn helper() Outer { Outer(1) } \
+        } \
+        struct OnlyChildren { \
+            fn f() i32 { 1 } \
+        }";
+    let nested_tok = tokenize(nested_src);
+    let nested_parsed = parse(&nested_tok.tokens);
+    nested_parsed.ok.as_ref().unwrap();
+    let nested_res = resolve(&nested_parsed.nodes, &nested_tok.spans, nested_src);
+    assert_eq!(nested_res.item_node_ranges.len(), 9);
+
+    for item in nested_res.item_node_ranges.indices() {
+        let ident_count = nested_res
+            .item_nodes(item)
+            .filter(|&n| nested_parsed.nodes.nodes[n] == Node::Ident)
+            .count();
+        assert_eq!(nested_res.item_refs(item).count(), ident_count);
+    }
+
+    let outer = ItemId::from_raw(0);
+    let empty = ItemId::from_raw(1);
+    let a = ItemId::from_raw(2);
+    let a1 = ItemId::from_raw(3);
+    let k = ItemId::from_raw(4);
+    let b = ItemId::from_raw(5);
+    let helper = ItemId::from_raw(6);
+    let only_children = ItemId::from_raw(7);
+
+    assert_eq!(
+        nested_res.item_links[outer].first_child.into_non_max(),
+        Some(empty)
+    );
+    assert_eq!(
+        nested_res.item_links[empty].next_sibling.into_non_max(),
+        Some(a)
+    );
+    assert_eq!(
+        nested_res.item_links[a].first_child.into_non_max(),
+        Some(a1)
+    );
+    assert_eq!(
+        nested_res.item_links[a1].next_sibling.into_non_max(),
+        Some(k)
+    );
+    assert_eq!(nested_res.item_links[k].next_sibling.into_non_max(), None);
+    assert_eq!(
+        nested_res.item_links[a].next_sibling.into_non_max(),
+        Some(b)
+    );
+    assert_eq!(
+        nested_res.item_links[b].next_sibling.into_non_max(),
+        Some(helper)
+    );
+    assert_eq!(
+        nested_res.item_links[helper].next_sibling.into_non_max(),
+        None
+    );
+
+    let outer_nodes: Vec<Node> = nested_res
+        .item_nodes(outer)
+        .map(|n| nested_parsed.nodes.nodes[n])
+        .collect();
+    assert!(!outer_nodes.contains(&Node::FnIdent));
+    assert!(!outer_nodes.contains(&Node::ConstIdent));
+    assert_eq!(
+        outer_nodes
+            .iter()
+            .filter(|&&n| n == Node::StructIdent)
+            .count(),
+        1
+    );
+    assert_eq!(nested_res.item_refs(outer).count(), 2);
+    assert_eq!(nested_res.item_refs(empty).count(), 0);
+    assert_eq!(nested_res.item_refs(only_children).count(), 0);
 }
