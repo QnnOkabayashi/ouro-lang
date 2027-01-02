@@ -96,6 +96,12 @@ fn test_duplicate_definitions() {
             .duplicates
             .is_empty()
     );
+    assert_eq!(
+        resolve_src("fn foo() {} struct A { fn foo() {} } fn foo() {}")
+            .duplicates
+            .len(),
+        1
+    );
 }
 
 #[test]
