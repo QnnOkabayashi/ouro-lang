@@ -289,6 +289,15 @@ enum Expr {
     Item { item: ItemId, node: NodeId },
 }
 
+impl Expr {
+    fn unwrap_val(self) -> ValExpr {
+        match self {
+            Expr::Val(v) => v,
+            Expr::Item { .. } => unreachable!("checked call args must be values"),
+        }
+    }
+}
+
 #[derive(Copy, Clone)]
 struct PendingCall {
     callee: ItemId,
@@ -489,7 +498,10 @@ impl<'a> Checker<'a> {
                     node,
                 }));
             }
-            RefTarget::Item { item, .. } => self.exprs.push(Expr::Item { item, node }),
+            RefTarget::Item { item, .. } => match self.out.items[item] {
+                CheckedItem::Error => return None,
+                _ => self.exprs.push(Expr::Item { item, node }),
+            },
             RefTarget::Unresolved { .. } => match self.source.text(node) {
                 "type" => self.emit_val_atom(
                     node,
@@ -542,10 +554,6 @@ impl<'a> Checker<'a> {
             return None;
         }
 
-        let arg_val = |e: &Expr| match *e {
-            Expr::Val(v) => v.val,
-            _ => unreachable!("checked call args must be values"),
-        };
         for (i, param_ty_fn) in RangeIter(sig.param_tys).enumerate() {
             let expr = self.exprs[call.arg_start + i];
             let expected = self.eval.eval(
@@ -553,7 +561,7 @@ impl<'a> Checker<'a> {
                 param_ty_fn,
                 self.exprs[call.arg_start..call.arg_start + i]
                     .iter()
-                    .map(arg_val),
+                    .map(|e| e.unwrap_val().val),
             );
             self.expect_val(expr, expected)?;
         }
@@ -561,12 +569,16 @@ impl<'a> Checker<'a> {
         let call_ty = self.eval.eval(
             &self.out.program,
             sig.ret_ty,
-            self.exprs[call.arg_start..].iter().map(arg_val),
+            self.exprs[call.arg_start..]
+                .iter()
+                .map(|e| e.unwrap_val().val),
         );
         let val = self.eval.eval(
             &self.out.program,
             sig.body,
-            self.exprs[call.arg_start..].iter().map(arg_val),
+            self.exprs[call.arg_start..]
+                .iter()
+                .map(|e| e.unwrap_val().val),
         );
         self.exprs.truncate(call.arg_start);
         let frame_off = self.emit_val(val);
