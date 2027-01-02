@@ -142,13 +142,37 @@ fn test_local_slots_across_params_blocks_and_shadowing() {
 }
 
 #[test]
-fn test_struct_fields_can_refer_to_prior_fields() {
-    insta::assert_snapshot!(case! {
-        struct Shape {
-            kind: bool,
-            data: ShapeData(kind),
-        }
-    });
+fn test_struct_fields_are_not_locals() {
+    let src = "\
+        fn payload() type { i32 } \
+        struct Outer { \
+            kind: bool, \
+            payload: payload(self.kind), \
+            extra: payload(self.kind), \
+            fn make(v: i32) Outer { Outer(v, kind) } \
+        }";
+    let tok = tokenize(src);
+    let parsed = parse(&tok.tokens);
+    parsed.ok.as_ref().unwrap();
+    let res = resolve(&parsed.nodes, &tok.spans, src);
+
+    let payload_fn = ItemId::from_raw(0);
+    let outer = ItemId::from_raw(1);
+    let make = ItemId::from_raw(2);
+
+    let outer_refs: Vec<_> = res.item_refs(outer).map(|r| res.refs[r].target).collect();
+    assert_eq!(outer_refs.len(), 5);
+    assert!(matches!(outer_refs[1], RefTarget::Item { item, .. } if item == payload_fn));
+    assert!(matches!(outer_refs[2], RefTarget::Unresolved { .. }));
+    assert!(matches!(outer_refs[3], RefTarget::Item { item, .. } if item == payload_fn));
+    assert!(matches!(outer_refs[4], RefTarget::Unresolved { .. }));
+
+    let make_refs: Vec<_> = res.item_refs(make).map(|r| res.refs[r].target).collect();
+    assert_eq!(make_refs.len(), 5);
+    assert!(matches!(make_refs[1], RefTarget::Item { item, .. } if item == outer));
+    assert!(matches!(make_refs[2], RefTarget::Item { item, .. } if item == outer));
+    assert!(matches!(make_refs[3], RefTarget::Local { slot: 0, .. }));
+    assert!(matches!(make_refs[4], RefTarget::Unresolved { .. }));
 }
 
 #[test]

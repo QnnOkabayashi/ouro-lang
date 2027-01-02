@@ -74,6 +74,10 @@ struct Resolver<'a> {
 
 impl<'a> Resolver<'a> {
     fn open_item(&mut self, node: NodeId) {
+        assert_eq!(
+            self.local_depth, 0,
+            "nested items cannot open inside local scopes",
+        );
         let ref_start = self.out.refs.next_idx();
         let item = self.out.item_node_ranges.push((node..node).into());
         self.out.item_ref_ranges.push((ref_start..ref_start).into());
@@ -203,7 +207,7 @@ impl<'a> Resolver<'a> {
             Node::StructIdent | Node::FnIdent | Node::ConstIdent => {
                 self.open_item(node_id);
             }
-            Node::FnParamIdent | Node::LetIdent | Node::StructFieldIdent => {
+            Node::FnParamIdent | Node::LetIdent => {
                 self.push_local(node_id);
             }
             Node::Ident => self.push_ref(node_id, source),
