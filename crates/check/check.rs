@@ -1,10 +1,10 @@
 use std::range::Range;
 
 use eval::{Evaluator, FnId, Inst, Program};
-use index_vec::{Delta, IndexVec, RangeIter};
+use index_vec::{Delta, IndexVec, MaxOr, RangeIter};
 use layout::SymId;
 use parse_types::{Node, NodeId, NodeSource, Nodes};
-use resolve::{ItemId, ItemIter, RefId, RefTarget, Resolve};
+use resolve::{IdentId, Idents, ItemId, ItemIter, RefId, RefTarget, Resolve};
 use shape::{Atom, AtomId, Atoms, BuiltinType, ShapeId, ShapeMemberId, Shapes, Value};
 use stack::Stack;
 use sym::Syms;
@@ -343,10 +343,36 @@ impl Eval {
     }
 }
 
+struct BuiltinIdents {
+    ty: MaxOr<IdentId>,
+    i32: MaxOr<IdentId>,
+    bool: MaxOr<IdentId>,
+    true_: MaxOr<IdentId>,
+    false_: MaxOr<IdentId>,
+}
+
+impl BuiltinIdents {
+    fn new(idents: &Idents, spans: &ByteSpans, source: &str) -> Self {
+        let find = |name| {
+            idents
+                .find(name, spans, source)
+                .map_or(MaxOr::max(), MaxOr::new)
+        };
+        Self {
+            ty: find("type"),
+            i32: find("i32"),
+            bool: find("bool"),
+            true_: find("true"),
+            false_: find("false"),
+        }
+    }
+}
+
 struct Checker<'a> {
     nodes: &'a Nodes,
     source: NodeSource<'a>,
     resolve: &'a Resolve,
+    builtins: BuiltinIdents,
     eval: Eval,
     builder: FnBuilder,
     params: Vec<Param>,
@@ -502,32 +528,38 @@ impl<'a> Checker<'a> {
                 CheckedItem::Error => return None,
                 _ => self.exprs.push(Expr::Item { item, node }),
             },
-            RefTarget::Unresolved { .. } => match self.source.text(node) {
-                "type" => self.emit_val_atom(
-                    node,
-                    Atom::Type(BuiltinType::Type),
-                    self.type_ty,
-                    self.type_ty,
-                ),
-                "i32" => self.emit_val_atom(
-                    node,
-                    Atom::Type(BuiltinType::I32),
-                    self.i32_ty,
-                    self.type_ty,
-                ),
-                "bool" => self.emit_val_atom(
-                    node,
-                    Atom::Type(BuiltinType::Bool),
-                    self.bool_ty,
-                    self.type_ty,
-                ),
-                "true" => self.push_atom(node, Atom::Bool(true), self.bool_ty),
-                "false" => self.push_atom(node, Atom::Bool(false), self.bool_ty),
-                _ => {
+            RefTarget::Unresolved { ident, .. } => {
+                let id = MaxOr::new(ident);
+                if id == self.builtins.ty {
+                    self.emit_val_atom(
+                        node,
+                        Atom::Type(BuiltinType::Type),
+                        self.type_ty,
+                        self.type_ty,
+                    );
+                } else if id == self.builtins.i32 {
+                    self.emit_val_atom(
+                        node,
+                        Atom::Type(BuiltinType::I32),
+                        self.i32_ty,
+                        self.type_ty,
+                    );
+                } else if id == self.builtins.bool {
+                    self.emit_val_atom(
+                        node,
+                        Atom::Type(BuiltinType::Bool),
+                        self.bool_ty,
+                        self.type_ty,
+                    );
+                } else if id == self.builtins.true_ {
+                    self.push_atom(node, Atom::Bool(true), self.bool_ty);
+                } else if id == self.builtins.false_ {
+                    self.push_atom(node, Atom::Bool(false), self.bool_ty);
+                } else {
                     self.out.errors.push(CheckError::Unresolved(node));
                     return None;
                 }
-            },
+            }
         }
         Some(())
     }
@@ -716,6 +748,7 @@ pub fn check(nodes: &Nodes, spans: &ByteSpans, source: &str, resolve: &Resolve) 
         nodes,
         source: nodes.source(spans, source),
         resolve,
+        builtins: BuiltinIdents::new(&resolve.idents, spans, source),
         eval: Eval {
             stack: Stack::default(),
             syms,

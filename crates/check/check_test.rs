@@ -520,3 +520,33 @@ fn liveness_drops_dead_insts() {
     assert_eq!(stack.atoms.read_i32(&checked.program.shapes, out), Some(42));
     stack.free_frame(&checked.program.shapes, out);
 }
+
+#[test]
+fn builtin_idents_respect_shadowing() {
+    let checked = check_source(
+        "
+        fn shadow_param(i32: bool) bool { i32 }
+        fn use_builtin() i32 { 7 }
+        fn main() bool { shadow_param(true) }
+        ",
+    );
+    assert!(checked.errors.is_empty(), "errors: {:?}", checked.errors);
+
+    let mut stack = Stack::default();
+    let CheckedItem::Fn(use_sig) = checked.items[ItemId::from_raw(1)] else {
+        panic!("expected use_builtin");
+    };
+    let out = eval_zero_arg(&checked.program, &mut stack, use_sig.body);
+    assert_eq!(stack.atoms.read_i32(&checked.program.shapes, out), Some(7));
+    stack.free_frame(&checked.program.shapes, out);
+
+    let CheckedItem::Fn(main_sig) = checked.items[ItemId::from_raw(2)] else {
+        panic!("expected main");
+    };
+    let out = eval_zero_arg(&checked.program, &mut stack, main_sig.body);
+    assert_eq!(
+        stack.atoms.read_bool(&checked.program.shapes, out),
+        Some(true)
+    );
+    stack.free_frame(&checked.program.shapes, out);
+}
