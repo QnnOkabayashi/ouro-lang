@@ -11,6 +11,7 @@ name = "resolve_test"
 path = "resolve_test.rs"
 
 [dependencies]
+hashbrown.workspace = true
 index_vec.workspace = true
 tokenize_types.workspace = true
 parse_types.workspace = true

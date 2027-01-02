@@ -9,6 +9,7 @@ version = "0.0.0"
 edition = "2024"
 
 [workspace.dependencies]
+hashbrown = { version = "0.17.2", default-features = false, features = ["default-hasher", "inline-more"] }
 insta = "1.46.1"
 
 # Internal crates. Depend on one with `foo.workspace = true`.

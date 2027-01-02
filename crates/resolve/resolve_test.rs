@@ -2,6 +2,7 @@ use parse::parse;
 use parse_types::Node;
 use resolve::*;
 use tokenize::tokenize;
+use tokenize_types::Token;
 
 fn pprint_name_resolve(input: &str) -> String {
     use std::fmt::Write as _;
@@ -303,4 +304,36 @@ fn test_item_node_and_ref_ranges() {
     assert_eq!(nested_res.item_refs(outer).count(), 2);
     assert_eq!(nested_res.item_refs(empty).count(), 0);
     assert_eq!(nested_res.item_refs(only_children).count(), 0);
+}
+
+#[test]
+fn test_idents_intern_and_find() {
+    let empty_tok = tokenize("");
+    let empty = Idents::default();
+    assert!(empty.is_empty());
+    assert_eq!(empty.find("", &empty_tok.spans, ""), None);
+    assert_eq!(empty.find("foo", &empty_tok.spans, ""), None);
+
+    let src = "a b c d e f g h i j k l m n o p q r s t a j t";
+    let tok = tokenize(src);
+    let mut idents = Idents::default();
+
+    let mut seen = Vec::new();
+    for (token_id, &token) in tok.tokens.iter_enumerated() {
+        if token == Token::Ident {
+            let id = idents.intern(token_id, &tok.spans, src);
+            seen.push((id, tok.spans.to_span(token_id).lookup(src)));
+        }
+    }
+
+    assert_eq!(idents.len(), 20);
+    assert_eq!(seen[0].0, seen[20].0);
+    assert_eq!(seen[9].0, seen[21].0);
+    assert_eq!(seen[19].0, seen[22].0);
+    for &(id, name) in &seen {
+        assert_eq!(idents.text(id, &tok.spans, src), name);
+        assert_eq!(idents.find(name, &tok.spans, src), Some(id));
+    }
+    assert_eq!(idents.find("", &tok.spans, src), None);
+    assert_eq!(idents.find("nope", &tok.spans, src), None);
 }

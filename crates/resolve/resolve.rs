@@ -1,8 +1,66 @@
+use hashbrown::{DefaultHashBuilder, HashTable};
 use index_vec::{Delta, Idx, IndexSlice, IndexVec, MaxOr};
 use parse_types::{Node, NodeId, NodeSource, Nodes};
 use std::collections::HashMap;
+use std::hash::{BuildHasher, Hasher};
 use std::range::Range;
-use tokenize_types::ByteSpans;
+use tokenize_types::{ByteSpans, TokenId};
+
+index_vec::define_index_type! {
+    pub struct IdentId = u32;
+}
+
+fn hash_str(hasher: &DefaultHashBuilder, s: &str) -> u64 {
+    let mut h = hasher.build_hasher();
+    h.write(s.as_bytes());
+    h.finish()
+}
+
+#[derive(Debug, Default)]
+pub struct Idents {
+    tokens: IndexVec<IdentId, TokenId>,
+    table: HashTable<IdentId>,
+    hasher: DefaultHashBuilder,
+}
+
+impl Idents {
+    pub fn len(&self) -> usize {
+        self.tokens.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tokens.is_empty()
+    }
+
+    pub fn text<'a>(&self, id: IdentId, spans: &ByteSpans, source: &'a str) -> &'a str {
+        spans.to_span(self.tokens[id]).lookup(source)
+    }
+
+    pub fn find(&self, name: &str, spans: &ByteSpans, source: &str) -> Option<IdentId> {
+        let hash = hash_str(&self.hasher, name);
+        self.table
+            .find(hash, |&id| self.text(id, spans, source) == name)
+            .copied()
+    }
+
+    pub fn intern(&mut self, token: TokenId, spans: &ByteSpans, source: &str) -> IdentId {
+        let name = spans.to_span(token).lookup(source);
+        let hash = hash_str(&self.hasher, name);
+        if let Some(&id) = self
+            .table
+            .find(hash, |&id| self.text(id, spans, source) == name)
+        {
+            return id;
+        }
+        let id = self.tokens.push(token);
+        let tokens = &self.tokens;
+        let hasher = &self.hasher;
+        self.table.insert_unique(hash, id, |&id| {
+            hash_str(hasher, spans.to_span(tokens[id]).lookup(source))
+        });
+        id
+    }
+}
 
 index_vec::define_index_type! {
     pub struct RefId = u32;
